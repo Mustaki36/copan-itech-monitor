@@ -1,0 +1,16 @@
+create table public.pm_result_history(id bigint generated always as identity primary key,order_id uuid not null references public.pm_orders,task_id uuid not null,result text not null,evidence text not null,actor uuid not null,at timestamptz not null default now());
+alter table public.pm_result_history enable row level security;
+revoke all on public.pm_result_history from anon,authenticated;
+grant select on public.pm_result_history to authenticated;
+create policy pm_history_read on public.pm_result_history for select to authenticated using(exists(select 1 from public.pm_members m join public.itech_members i using(user_id) where m.user_id=auth.uid() and m.active and i.active));
+create function pm_internal.capture_result() returns trigger language plpgsql security definer set search_path='' as $$ begin insert into public.pm_result_history(order_id,task_id,result,evidence,actor,at) values(new.order_id,new.task_id,new.result,new.evidence,new.actor,new.at);return new;end $$;
+revoke all on function pm_internal.capture_result() from public,anon,authenticated;
+create trigger pm_capture_result after insert or update on public.pm_results for each row execute function pm_internal.capture_result();
+create table public.pm_sop_ack(order_id uuid primary key references public.pm_orders,actor uuid not null default auth.uid(),code text not null,revision text not null,at timestamptz not null default now(),foreign key(code,revision) references public.pm_documents);
+alter table public.pm_sop_ack enable row level security;
+revoke all on public.pm_sop_ack from anon,authenticated;
+grant select,insert on public.pm_sop_ack to authenticated;
+create policy pm_ack_read on public.pm_sop_ack for select to authenticated using(exists(select 1 from public.pm_members m join public.itech_members i using(user_id) where m.user_id=auth.uid() and m.active and i.active));
+create policy pm_ack_insert on public.pm_sop_ack for insert to authenticated with check(actor=auth.uid() and pm_internal.has_role('technician') and exists(select 1 from public.pm_orders o join public.pm_plan_sop s on s.plan_id=o.plan_id join public.pm_documents d using(code,revision) where o.id=order_id and o.technician=auth.uid() and o.status='planned' and s.code=pm_sop_ack.code and s.revision=pm_sop_ack.revision and d.status='approved'));
+create function pm_internal.require_ack() returns trigger language plpgsql set search_path='' as $$ begin if old.status='planned' and new.status='in_progress' and not exists(select 1 from public.pm_sop_ack a join public.pm_plan_sop s on s.plan_id=new.plan_id and s.code=a.code and s.revision=a.revision where a.order_id=new.id and a.actor=new.technician) then raise exception 'SOP acknowledgement required';end if;return new;end $$;
+create trigger pm_require_ack before update on public.pm_orders for each row execute function pm_internal.require_ack();
