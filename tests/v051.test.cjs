@@ -1,0 +1,26 @@
+/* Synthetic regression tests. No external requests or production writes.
+ * Run: node tests/v051.test.cjs */
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+const code=read('unified.js'),html=read('index.html'),sw=read('sw.js'),reports=read('reports.js');
+new Function(code);new Function(sw);new Function(reports);
+for(const b of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g))if(!b[1].includes('src='))new Function(b[2]);
+assert(html.includes('v0.5.1'));assert(html.includes('./reports.js?v=0501'));assert(sw.includes('./reports.js?v=0501'));assert(sw.includes('itech-v0501'));
+const idsSource=code.slice(code.indexOf('const ensureIds='),code.indexOf('const style='));
+const realtimeSource=code.slice(code.indexOf('function requestRefresh(){'),code.indexOf('async function authorize(session){'));
+const make=new Function('api','crypto',"const FIELDS=['printer','inspection','inventory','replacement'];let member={user_id:'QA'},rev=2,epoch=1,loading=false,pending=0,frozen=false,realtimeChannel=null,realtimeReady=false,refreshRequested=false;let pulls=0;const report=()=>{};const pull=async()=>{pulls++};"+idsSource+realtimeSource+"return {start:startRealtime,stop:stopRealtime,ids:ensureIds,pulls:()=>pulls,setPending:x=>pending=x,refresh:requestRefresh,queued:()=>refreshRequested};");
+function fake(){const channels=[];let i=0;return{channels,crypto:{randomUUID:()=>String(++i)},api:{channel:()=>{const x={on:(e,f,fn)=>{x.callback=fn;return x},subscribe:fn=>{x.status=fn;return x}};channels.push(x);return x},removeChannel:async()=>{}}}}
+const x=fake(),y=fake(),a=make(x.api,x.crypto),b=make(y.api,y.crypto);a.start();b.start();x.channels[0].status('SUBSCRIBED');y.channels[0].status('SUBSCRIBED');
+const n=a.pulls(),n2=b.pulls();x.channels[0].callback({new:{revision:3}});y.channels[0].callback({new:{revision:3}});assert.equal(a.pulls(),n+1);assert.equal(b.pulls(),n2+1);
+a.setPending(1);x.channels[0].callback({new:{revision:4}});assert(a.queued());assert.equal(a.pulls(),n+1);a.setPending(0);a.refresh();assert.equal(a.pulls(),n+2);
+const before=b.pulls();b.stop();y.channels[0].callback({new:{revision:5}});assert.equal(b.pulls(),before);
+const sample={printer:[{machine:'QA'}],inspection:[],inventory:[{part:'QA'}],replacement:[]};a.ids(sample);const id=sample.printer[0].recordId;a.ids(sample);assert.equal(sample.printer[0].recordId,id);assert.notEqual(id,sample.inventory[0].recordId);
+const {buildReport,workbook,crc32,sheetXml}=require('../reports.js');
+const fixture={revision:7,preparedBy:'QA',dataset:{printer:[{machine:'QA-01',model:'=1+1',ris:'123'}],inspection:[{equipment:'QA-01',remaining:'12.5'}],inventory:[{part:'TEST',quantity:'3'}],replacement:[]}};
+const model=buildReport(fixture,'all','2026-12-09T12:00:00Z'),bytes=workbook(model),view=new DataView(bytes.buffer);
+assert.equal(model.sections.length,4);assert.equal(model.sections[1].rows[0][2],12.5);assert.equal(model.sections[1].rows[0][3],'CRÍTICO');
+assert.equal(view.getUint32(0,true),0x04034b50);assert.equal(view.getUint32(bytes.length-22,true),0x06054b50);assert.equal(view.getUint16(bytes.length-12,true),9);
+assert(sheetXml(model.sections[0],model).includes('=1+1'));assert(!sheetXml(model.sections[0],model).includes('<f>'));
+let pos=0,count=0;while(view.getUint32(pos,true)===0x04034b50){const size=view.getUint32(pos+18,true),nl=view.getUint16(pos+26,true),start=pos+30+nl;assert.equal(crc32(bytes.slice(start,start+size)),view.getUint32(pos+14,true));pos=start+size;count++}assert.equal(count,9);
+const single=buildReport(fixture,'inventory');assert.equal(single.sections.length,1);assert.equal(single.sections[0].rows[0][1],3);
+console.log('PASS: syntax, version, two simulated clients, deferred refresh, stable IDs, Excel ZIP/CRC, numeric cells, formula safety and report selection.');
