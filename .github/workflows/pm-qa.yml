@@ -17,6 +17,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node pm/browser.test.cjs
+      - run: node pm/live.test.cjs
   security:
     runs-on: ubuntu-24.04
     services:
