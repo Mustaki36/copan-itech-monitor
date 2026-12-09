@@ -1,0 +1,10 @@
+grant insert on public.pm_documents to authenticated;
+create policy pm_doc_insert on public.pm_documents for insert to authenticated with check(pm_internal.has_role('planner') and creator=auth.uid() and status='draft' and approver is null and object_path=auth.uid()::text||'/'||code||'/'||revision||'.pdf' and code ~ '^[A-Za-z0-9_-]{1,80}$' and revision ~ '^[A-Za-z0-9_-]{1,80}$');
+create policy pm_pdf_upload on storage.objects for insert to authenticated with check(bucket_id='pm-private' and pm_internal.has_role('planner') and (storage.foldername(name))[1]=auth.uid()::text and array_length(storage.foldername(name),1)=2 and storage.extension(name)='pdf');
+create policy pm_pdf_draft_read on storage.objects for select to authenticated using(bucket_id='pm-private' and (pm_internal.has_role('supervisor') or (pm_internal.has_role('planner') and (storage.foldername(name))[1]=auth.uid()::text)) and exists(select 1 from public.pm_documents d where d.object_path=name));
+create function pm_internal.approve_doc(c text,v text) returns void language plpgsql security definer set search_path='' as $$ begin if not pm_internal.has_role('supervisor') then raise exception 'Unauthorized' using errcode='42501';end if;update public.pm_documents d set status='approved',approver=auth.uid() where d.code=c and d.revision=v and d.status='draft' and d.creator<>auth.uid() and exists(select 1 from storage.objects b where b.bucket_id='pm-private' and b.name=d.object_path);if not found then raise exception 'Document not eligible';end if;insert into public.pm_audit(actor,action,detail) values(auth.uid(),'approve_document',jsonb_build_object('code',c,'revision',v));end $$;
+revoke all on function pm_internal.approve_doc(text,text) from public,anon;
+grant execute on function pm_internal.approve_doc(text,text) to authenticated;
+create function public.pm_approve_document(c text,v text) returns void language sql security invoker set search_path='' as $$ select pm_internal.approve_doc(c,v) $$;
+revoke all on function public.pm_approve_document(text,text) from public,anon;
+grant execute on function public.pm_approve_document(text,text) to authenticated;
