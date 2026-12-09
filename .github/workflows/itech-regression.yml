@@ -18,6 +18,20 @@ jobs:
       - run: node tests/static-check.cjs
       - run: node tests/inventory-ui.cjs
       - run: node tests/v051.test.cjs
+      - run: python -m pip install --quiet openpyxl
+      - run: node tests/xlsx-independent.cjs
+      - run: |
+          python - <<'PY'
+          import openpyxl
+          w = openpyxl.load_workbook('qa-independent.xlsx')
+          assert w.sheetnames == ['Equipos','Inspecciones','Inventario','Reemplazos','Movimientos']
+          s = w['Inventario']
+          assert s['A6'].value == 'QA-XLSX-001'
+          assert s['D6'].value == 3 and s['D6'].data_type == 'n'
+          assert s['C6'].value == '=1+1' and s['C6'].data_type == 's'
+          assert s.freeze_panes == 'A6'
+          print('PASS independent openpyxl XLSX reader')
+          PY
       - run: python -m pip install --quiet cairosvg opencv-python-headless
       - run: node tests/export-qr.cjs | python tests/decode-qr.py
   database:
