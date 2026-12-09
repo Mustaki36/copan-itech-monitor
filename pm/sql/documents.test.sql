@@ -1,0 +1,25 @@
+\set ON_ERROR_STOP on
+INSERT INTO pm_qa.documents VALUES('A','QA-SOP','01','Synthetic SOP','SOP','APPROVED','qa-private/sop.pdf',repeat('a',64));
+SET SESSION AUTHORIZATION qa_planner;
+INSERT INTO pm_qa.plans(plant,ris,pr,code,revision) VALUES('A','QA-001','PR-0001','P3',1);
+SELECT pm_qa.add_plan_task('A','QA-001','PR-0001','P3',1,'T1','Inspect','QA-SP');
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_supervisor;
+DO $$ BEGIN BEGIN UPDATE pm_qa.plans SET status='APPROVED',approver=session_user WHERE code='P3'; RAISE EXCEPTION 'missing SOP accepted'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'approved SOP required' THEN RAISE; END IF; END; END $$;
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_planner;
+SELECT pm_qa.link_sop('A','QA-001','PR-0001','P3',1,'QA-SOP','01');
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_supervisor;
+UPDATE pm_qa.plans SET status='APPROVED',approver=session_user WHERE code='P3';
+SELECT pm_qa.create_approved_order('A','QA-001','PR-0001','P3',1,'2026-12-20','qa_tech');
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_tech;
+DO $$ BEGIN BEGIN PERFORM pm_qa.transition(3,'IN_PROGRESS'); RAISE EXCEPTION 'missing ack accepted'; EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'SOP acknowledgment required' THEN RAISE; END IF; END; END $$;
+SELECT pm_qa.acknowledge_sop(3,'QA-SOP','01');
+SELECT pm_qa.transition(3,'IN_PROGRESS');
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_outside;
+DO $$ BEGIN IF EXISTS(SELECT doc_code FROM pm_qa.documents) THEN RAISE EXCEPTION 'cross plant document read'; END IF; END $$;
+RESET SESSION AUTHORIZATION;
+SELECT 'PASS mandatory SOP and revision acknowledgment';

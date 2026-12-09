@@ -1,0 +1,63 @@
+name: PM isolated QA
+on:
+  push:
+    branches: [development/pm-v002]
+permissions:
+  contents: read
+jobs:
+  domain:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node pm/domain.test.cjs && node pm/hierarchy.test.cjs && node pm/pr-maintenance.test.cjs && node pm/planner.test.cjs && node pm/qa-auth.test.cjs && node pm/private-pdf.test.cjs && node pm/reconcile.test.cjs
+      - run: node --check pm/browser-engine.js
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node pm/browser.test.cjs
+  security:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: qa-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f pm/sql/001_isolated.sql -f pm/sql/security.test.sql -f pm/sql/002_orders.sql -f pm/sql/orders.test.sql -f pm/sql/003_checklists.sql -f pm/sql/checklists.test.sql -f pm/sql/004_documents.sql -f pm/sql/005_document_controls.sql -f pm/sql/documents.test.sql -f pm/sql/006_document_admin.sql -f pm/sql/007_refs.sql -f pm/sql/008_closure.sql -f pm/sql/009_assets.sql
+        env:
+          PGPASSWORD: qa-only
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --package-lock=false pg@8.13.3 playwright@1.51.1 pdfkit@0.16.0 exceljs@4.4.0
+      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE qa_planner PASSWORD 'qa-role-only'; ALTER ROLE qa_tech PASSWORD 'qa-role-only'; ALTER ROLE qa_supervisor PASSWORD 'qa-role-only'; ALTER ROLE qa_outside PASSWORD 'qa-role-only';"
+        env:
+          PGPASSWORD: qa-only
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          HASH=$(node -e "process.stdout.write(require('./pm/private-pdf.cjs').digest(require('./pm/synthetic-pdf.cjs').syntheticPdf()))")
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c "UPDATE pm_qa.documents SET sha256='$HASH' WHERE doc_code='QA-SOP' AND revision='01';"
+        env:
+          PGPASSWORD: qa-only
+      - run: node pm/qa-api.test.cjs
+      - if: always()
+        run: node pm/report-evidence.cjs
+      - if: always()
+        run: |
+          pdftoppm -f 1 -l 1 -scale-to 1200 -png qa-evidence/orders.pdf qa-evidence/orders
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pm-synthetic-report-evidence
+          path: qa-evidence/
+          retention-days: 3

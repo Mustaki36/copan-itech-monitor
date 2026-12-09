@@ -1,0 +1,24 @@
+\set ON_ERROR_STOP on
+INSERT INTO pm_qa.sp_catalog VALUES('A','QA-SP','Sensor');
+INSERT INTO pm_qa.installed_sp VALUES('A','QA-001','PR-0001','QA-SP',1);
+SET SESSION AUTHORIZATION qa_planner;
+INSERT INTO pm_qa.plans(plant,ris,pr,code,revision) VALUES('A','QA-001','PR-0001','P2',1);
+DO $$ BEGIN BEGIN PERFORM pm_qa.add_plan_task('A','QA-001','PR-0001','P2',1,'BAD','Inspect','MISSING'); RAISE EXCEPTION 'invalid SP accepted'; EXCEPTION WHEN foreign_key_violation THEN NULL; END; END $$;
+SELECT pm_qa.add_plan_task('A','QA-001','PR-0001','P2',1,'T1','Inspect','QA-SP');
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_supervisor;
+UPDATE pm_qa.plans SET status='APPROVED',approver=session_user WHERE code='P2';
+SELECT pm_qa.create_approved_order('A','QA-001','PR-0001','P2',1,'2026-12-19','qa_tech');
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_tech;
+SELECT pm_qa.transition(2,'IN_PROGRESS');
+SELECT pm_qa.inspect(2,'T1','QA-FAIL','FAIL');
+DO $$ BEGIN BEGIN PERFORM pm_qa.transition(2,'REVIEW'); RAISE EXCEPTION 'failed task accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; BEGIN PERFORM pm_qa.inspect(2,'T1','QA-PASS','PASS'); RAISE EXCEPTION 'missing correction accepted'; EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'corrective action required' THEN RAISE; END IF; END; END $$;
+SELECT pm_qa.inspect(2,'T1','QA-PASS','PASS','QA correction');
+SELECT pm_qa.transition(2,'REVIEW');
+DO $$ BEGIN IF (SELECT count(*) FROM pm_qa.inspection_history WHERE order_id=2)<>2 THEN RAISE EXCEPTION 'history missing'; END IF; BEGIN DELETE FROM pm_qa.inspection_history; RAISE EXCEPTION 'history deletion accepted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$;
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_supervisor;
+SELECT pm_qa.transition(2,'CLOSED');
+RESET SESSION AUTHORIZATION;
+SELECT 'PASS approved checklist and FAIL history';

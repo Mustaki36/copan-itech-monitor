@@ -1,0 +1,2 @@
+const a=require('node:assert/strict'),{asset,dueAfterDays}=require('./domain.cjs');
+const x=asset({id:'QA-1',ris:'QA-001',area:'QA',name:'Synthetic'});a.throws(()=>asset({...x,id:'QA-2'},[x]),/Duplicate/);a.throws(()=>asset({...x,id:'QA-2',ris:'QA-002',parentId:'missing'},[x]),/parent/);a.equal(dueAfterDays('2028-02-28',1),'2028-02-29');a.throws(()=>dueAfterDays('2026-02-30',1));a.equal(require('./domain.cjs').order,undefined);console.log('PASS PM foundations');

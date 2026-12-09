@@ -1,0 +1,30 @@
+-- Isolated QA only. Database session identity, not web authentication.
+CREATE TABLE pm_qa.orders(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, plant text NOT NULL, ris text NOT NULL, pr text NOT NULL, code text NOT NULL, revision int NOT NULL, original_due date NOT NULL, technician name NOT NULL REFERENCES pm_qa.members(actor), status text NOT NULL DEFAULT 'PLANNED' CHECK(status IN ('PLANNED','IN_PROGRESS','REVIEW','CLOSED')), reviewer name, UNIQUE(plant,ris,pr,code,revision,original_due), FOREIGN KEY(plant,ris,pr,code,revision) REFERENCES pm_qa.plans);
+CREATE TABLE pm_qa.tasks(order_id bigint REFERENCES pm_qa.orders, task_id text, description text NOT NULL, sp text, PRIMARY KEY(order_id,task_id));
+CREATE TABLE pm_qa.evidence(order_id bigint, task_id text, actor name NOT NULL, reference text NOT NULL CHECK(length(trim(reference))>0), result text NOT NULL CHECK(result IN ('PASS','FAIL')), at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY(order_id,task_id), FOREIGN KEY(order_id,task_id) REFERENCES pm_qa.tasks);
+ALTER TABLE pm_qa.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pm_qa.tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pm_qa.evidence ENABLE ROW LEVEL SECURITY;
+CREATE POLICY order_read ON pm_qa.orders FOR SELECT TO pm_client USING(pm_qa.allowed(plant,ARRAY['PLANNER','SUPERVISOR','TECH','AUDITOR']));
+CREATE POLICY task_read ON pm_qa.tasks FOR SELECT TO pm_client USING(EXISTS(SELECT 1 FROM pm_qa.orders o WHERE o.id=order_id));
+CREATE POLICY evidence_read ON pm_qa.evidence FOR SELECT TO pm_client USING(EXISTS(SELECT 1 FROM pm_qa.orders o WHERE o.id=order_id));
+GRANT SELECT ON pm_qa.orders,pm_qa.tasks,pm_qa.evidence TO pm_client;
+CREATE FUNCTION pm_qa.create_order(p text,r text,m text,c text,v int,d date,t name,items jsonb) RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pm_qa AS $$ DECLARE oid bigint; BEGIN
+IF NOT pm_qa.allowed(p,ARRAY['SUPERVISOR']) OR NOT EXISTS(SELECT 1 FROM pm_qa.members WHERE actor=t AND plant=p AND role='TECH') THEN RAISE EXCEPTION 'unauthorized' USING ERRCODE='42501'; END IF;
+IF NOT EXISTS(SELECT 1 FROM pm_qa.plans WHERE plant=p AND ris=r AND pr=m AND code=c AND revision=v AND status='APPROVED') OR jsonb_typeof(items) IS DISTINCT FROM 'array' OR jsonb_array_length(items)=0 THEN RAISE EXCEPTION 'approved plan and tasks required'; END IF;
+INSERT INTO pm_qa.orders(plant,ris,pr,code,revision,original_due,technician) VALUES(p,r,m,c,v,d,t) RETURNING id INTO oid;
+INSERT INTO pm_qa.tasks SELECT oid,x->>'id',x->>'description',x->>'sp' FROM jsonb_array_elements(items) x;
+INSERT INTO pm_qa.audit(plant,actor,action,after_row) VALUES(p,session_user,'ORDER_CREATE',jsonb_build_object('id',oid,'technician',t,'due',d)); RETURN oid; END $$;
+CREATE FUNCTION pm_qa.transition(oid bigint,next_status text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pm_qa AS $$ DECLARE o pm_qa.orders; BEGIN SELECT * INTO o FROM pm_qa.orders WHERE id=oid FOR UPDATE;
+IF NOT FOUND THEN RAISE EXCEPTION 'unauthorized' USING ERRCODE='42501'; END IF;
+IF next_status='IN_PROGRESS' AND o.status='PLANNED' AND o.technician=session_user AND pm_qa.allowed(o.plant,ARRAY['TECH']) THEN NULL;
+ELSIF next_status='REVIEW' AND o.status='IN_PROGRESS' AND o.technician=session_user AND pm_qa.allowed(o.plant,ARRAY['TECH']) AND NOT EXISTS(SELECT 1 FROM pm_qa.tasks t WHERE t.order_id=oid AND NOT EXISTS(SELECT 1 FROM pm_qa.evidence e WHERE e.order_id=oid AND e.task_id=t.task_id AND e.result='PASS')) THEN NULL;
+ELSIF next_status='CLOSED' AND o.status='REVIEW' AND o.technician<>session_user AND pm_qa.allowed(o.plant,ARRAY['SUPERVISOR']) THEN NULL;
+ELSE RAISE EXCEPTION 'invalid or unauthorized transition' USING ERRCODE='42501'; END IF;
+UPDATE pm_qa.orders SET status=next_status,reviewer=CASE WHEN next_status='CLOSED' THEN session_user ELSE NULL END WHERE id=oid;
+INSERT INTO pm_qa.audit(plant,actor,action,before_row,after_row) VALUES(o.plant,session_user,'ORDER_TRANSITION',to_jsonb(o),jsonb_build_object('id',oid,'status',next_status)); END $$;
+CREATE FUNCTION pm_qa.record_evidence(oid bigint,tid text,ref text,res text) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pm_qa AS $$ DECLARE o pm_qa.orders; BEGIN SELECT * INTO o FROM pm_qa.orders WHERE id=oid FOR UPDATE; IF NOT FOUND OR o.status<>'IN_PROGRESS' OR o.technician<>session_user OR NOT pm_qa.allowed(o.plant,ARRAY['TECH']) THEN RAISE EXCEPTION 'unauthorized' USING ERRCODE='42501'; END IF;
+INSERT INTO pm_qa.evidence(order_id,task_id,actor,reference,result) VALUES(oid,tid,session_user,ref,res);
+INSERT INTO pm_qa.audit(plant,actor,action,after_row) VALUES(o.plant,session_user,'EVIDENCE',jsonb_build_object('id',oid,'task',tid,'result',res)); END $$;
+REVOKE ALL ON FUNCTION pm_qa.create_order(text,text,text,text,int,date,name,jsonb),pm_qa.transition(bigint,text),pm_qa.record_evidence(bigint,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pm_qa.create_order(text,text,text,text,int,date,name,jsonb),pm_qa.transition(bigint,text),pm_qa.record_evidence(bigint,text,text,text) TO pm_client;
