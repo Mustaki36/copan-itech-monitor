@@ -193,6 +193,10 @@ async function inventoryHistory({before=null,limit=100,maxRevision=null,stockId=
  return r.data;
 }
 window.__itechInventoryAPI={context:inventoryContext,apply:applyInventory,history:inventoryHistory};
+window.__itechStorageAPI={
+ async list(){if(!member)throw Error('Inicia sesión');const e=epoch;const r=await api.from('itech_storage_locations').select('*').order('module').order('slot');if(e!==epoch)throw Error('Sesión modificada');if(r.error)throw r.error;return r.data},
+ async mutate(id,expected,data){if(!member||navigator.onLine===false)throw Error('Sesión o conexión no disponible');const e=epoch;const r=await api.rpc('itech_storage_mutate',{p_id:id,p_expected:expected,p_data:data});if(e!==epoch)throw Error('Sesión modificada');if(r.error)throw r.error;return r.data}
+};
 window.__itechCategoryAPI={
  async list(){if(!member)throw Error('Inicia sesión');const e=epoch;const r=await api.from('itech_categories').select('id,parent_id,name,description,icon,color,archived,updated_at').order('name');if(e!==epoch)throw Error('Sesión modificada');if(r.error)throw r.error;return r.data},
  async mutate(id,expected,action,data){if(!member||navigator.onLine===false)throw Error('Sesión o conexión no disponible');const e=epoch;const r=await api.rpc('itech_category_mutate',{p_id:id,p_expected:expected,p_action:action,p_data:data});if(e!==epoch)throw Error('Sesión modificada');if(r.error)throw r.error;return r.data}
