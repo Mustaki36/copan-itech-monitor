@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-save --package-lock=false pg@8.13.3 playwright@1.51.1 pdfkit@0.16.0 exceljs@4.4.0
-      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE qa_tech PASSWORD 'qa-role-only'; ALTER ROLE qa_supervisor PASSWORD 'qa-role-only'; ALTER ROLE qa_outside PASSWORD 'qa-role-only';"
+      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE qa_planner PASSWORD 'qa-role-only'; ALTER ROLE qa_tech PASSWORD 'qa-role-only'; ALTER ROLE qa_supervisor PASSWORD 'qa-role-only'; ALTER ROLE qa_outside PASSWORD 'qa-role-only';"
         env:
           PGPASSWORD: qa-only
       - run: npx playwright install --with-deps chromium
