@@ -5,7 +5,8 @@ const $=id=>document.getElementById(id);
 const root=$('imc-list'), editor=$('imc-editor'), history=$('imc-history'), info=$('imc-info'), search=$('imc-search'), archived=$('imc-archived'), add=$('imc-add'), recover=$('imc-recover');
 const api=()=>window.__itechInventoryAPI;
 const ctx=()=>api()?.context()||null;
-const kinds={opening:'Saldo de apertura',receive:'Recepción',withdraw:'Retiro',transfer:'Transferencia',adjust:'Ajuste físico',new:'Nueva ubicación',edit:'Corrección de datos',archive:'Archivado',reactivate:'Reactivado',reverse:'Reversión',replacement:'Retiro por reemplazo'};
+const receiveEntry=button('Recibir mercancía',()=>openReceiptPicker(),'imc-primary');add.textContent='＋ Registrar nueva pieza';add.after(receiveEntry);receiveEntry.disabled=true;
+const kinds={opening:'Saldo de apertura',receive:'Recepción',withdraw:'Retiro',transfer:'Transferencia',adjust:'Ajuste físico',new:'Registrar nueva pieza / ubicación',edit:'Corrección de datos',archive:'Archivado',reactivate:'Reactivado',reverse:'Reversión',replacement:'Retiro por reemplazo'};
 const labelOf=x=>[x.part,x.category,x.description,x.location,x.locker||x.locationDetail&&'Gaveta '+x.locationDetail].filter(Boolean).join(' · ');
 const isArchived=x=>String(x.archived)==='true';
 const el=(t,txt,cls)=>{const n=document.createElement(t);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n};
@@ -32,11 +33,11 @@ function allowed(c){return !!c&&!c.busy&&!c.pending&&!c.invalidJournal&&!submitt
 function addAction(parent,caption,fn,c,style=''){const b=button(caption,fn,style);b.disabled=!allowed(c);parent.append(b);return b}
 function renderInventory(){
  const c=ctx();root.replaceChildren();
- if(!c){$('imc-total').textContent='—';$('imc-locations').textContent='—';add.disabled=true;recover.hidden=true;return}
+ if(!c){$('imc-total').textContent='—';$('imc-locations').textContent='—';add.disabled=true;receiveEntry.disabled=true;recover.hidden=true;return}
  refreshStorageFilter(c);const active=c.inventory.filter(x=>!isArchived(x));
  $('imc-total').textContent=String(active.reduce((n,x)=>n+Number(x.quantity||0),0));
  $('imc-locations').textContent=String(active.length);
- add.disabled=!allowed(c);recover.hidden=!(c.pending||c.invalidJournal);recover.disabled=c.busy||submitting||c.invalidJournal;
+ add.disabled=!allowed(c);receiveEntry.disabled=!allowed(c)||!active.length;recover.hidden=!(c.pending||c.invalidJournal);recover.disabled=c.busy||submitting||c.invalidJournal;
  if(c.invalidJournal)status('Respaldo de movimiento ilegible. No borres los datos del navegador; solicita revisión.','error');
  else if(c.pending&&!submitting)status('Hay un movimiento pendiente. Recupera el mismo identificador antes de registrar otro.','warn');
  const term=search.value.trim().toLocaleLowerCase('es');
@@ -178,6 +179,7 @@ async function loadHistory(reset){
 async function openHistory(stockId=null,title=''){
  const c=ctx();if(!c)return;historyState={stockId,title,revision:c.revision,rows:[],next:null,loading:false,error:''};await loadHistory(true);history.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+function openReceiptPicker(){const c=ctx();if(!allowed(c))return;const rows=c.inventory.filter(x=>!isArchived(x));if(!rows.length){status('Registra primero una pieza.','warn');return}editor.replaceChildren();editor.hidden=false;const heading=el('h3','Recibir mercancía');const label=el('label','Selecciona la pieza y ubicación');const select=el('select');select.setAttribute('aria-label','Pieza y ubicación de recepción');for(const x of rows)select.add(new Option(labelOf(x),x.recordId));label.append(select);const next=button('Continuar a recepción',()=>{const stock=ctx()?.inventory.find(x=>x.recordId===select.value&&!isArchived(x));if(stock)openForm('receive',stock);else status('La ubicación ya no está disponible.','warn')},'imc-primary');const cancel=button('Cancelar',()=>{editor.replaceChildren();editor.hidden=true});editor.append(heading,label,next,cancel);editor.scrollIntoView({behavior:'smooth',block:'nearest'});select.focus()}
 search.oninput=renderInventory;archived.onchange=renderInventory;add.onclick=()=>openForm('new');recover.onclick=recoverMovement;$('imc-all-history').onclick=()=>openHistory();
 window.__itechInventoryRefresh=()=>{renderInventory();if(historyState&&!historyState.loading)drawHistory()};
 window.__itechInventorySession=()=>{categoryRows=[];filter.replaceChildren(new Option('Todas las categorías',''));refreshCategories();const c=ctx();if(owner!==c?.owner){owner=c?.owner||null;resetPanels()}renderInventory()};
