@@ -41,6 +41,10 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -1 -f tests/local-auth-operative.sql
           node tests/local-auth-operative.cjs
           psql "$DB_URL" -v ON_ERROR_STOP=1 -c "select case when count(*)=1 and min(payload->>'quantity')='8' then 'PASS persisted individual record' else 'FAIL' end from itech_private.workspace_records where kind='inventory' and not retired;" | grep -F 'PASS persisted individual record'
+      - name: Realtime diagnostics
+        if: failure()
+        run: |
+          docker ps --format '{{.Names}}' | grep '^supabase_realtime_' | while read -r name; do docker logs --tail 100 "$name" 2>&1; done
       - name: Stop isolated stack
         if: always()
         run: |
