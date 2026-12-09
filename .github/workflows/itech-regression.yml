@@ -17,6 +17,7 @@ jobs:
           node-version: '22'
       - run: node tests/static-check.cjs
       - run: node tests/inventory-ui.cjs
+      - run: node tests/v051.test.cjs
       - run: python -m pip install --quiet cairosvg opencv-python-headless
       - run: node tests/export-qr.cjs | python tests/decode-qr.py
   database:
