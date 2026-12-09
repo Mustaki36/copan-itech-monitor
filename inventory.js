@@ -5,12 +5,12 @@ const $=id=>document.getElementById(id);
 const root=$('imc-list'), editor=$('imc-editor'), history=$('imc-history'), info=$('imc-info'), search=$('imc-search'), archived=$('imc-archived'), add=$('imc-add'), recover=$('imc-recover');
 const api=()=>window.__itechInventoryAPI;
 const ctx=()=>api()?.context()||null;
-const receiveEntry=button('Recibir mercancía',()=>openReceiptPicker(),'imc-primary');add.textContent='＋ Registrar nueva pieza';add.after(receiveEntry);receiveEntry.disabled=true;
 const kinds={opening:'Saldo de apertura',receive:'Recepción',withdraw:'Retiro',transfer:'Transferencia',adjust:'Ajuste físico',new:'Registrar nueva pieza / ubicación',edit:'Corrección de datos',archive:'Archivado',reactivate:'Reactivado',reverse:'Reversión',replacement:'Retiro por reemplazo'};
 const labelOf=x=>[x.part,x.category,x.description,x.location,x.locker||x.locationDetail&&'Gaveta '+x.locationDetail].filter(Boolean).join(' · ');
 const isArchived=x=>String(x.archived)==='true';
 const el=(t,txt,cls)=>{const n=document.createElement(t);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n};
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
+const receiveEntry=button('Recibir mercancía',()=>openReceiptPicker(),'imc-primary');add.textContent='＋ Registrar nueva pieza';add.after(receiveEntry);receiveEntry.disabled=true;
 function field(name,title,type,value='',required=false,extra={}){
  const wrap=el('label',title),i=el('input');i.name=name;i.type=type;i.value=value??'';i.required=required;
  for(const [k,v] of Object.entries(extra))i.setAttribute(k,String(v));wrap.append(i);return {wrap,i};
