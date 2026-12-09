@@ -1,0 +1,45 @@
+name: Local Auth Realtime acceptance
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/local-auth*'
+      - '.github/workflows/local-auth.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.39.2
+      - name: Start isolated stack
+        run: |
+          mkdir -p "$RUNNER_TEMP/itech-qa"
+          cd "$RUNNER_TEMP/itech-qa"
+          supabase --help
+          supabase init
+          supabase start --help
+          supabase start
+          supabase status -o env > "$RUNNER_TEMP/itech-local.env"
+      - name: Load synthetic fixture and test
+        run: |
+          set -a
+          source "$RUNNER_TEMP/itech-local.env"
+          set +a
+          test "$API_URL" = "http://127.0.0.1:54321"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/local-auth-fixture.sql
+          npm install --no-save --package-lock=false @supabase/supabase-js@2.49.4
+          node tests/local-auth-realtime.cjs
+      - name: Stop isolated stack
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/itech-qa"
+          supabase stop --no-backup
