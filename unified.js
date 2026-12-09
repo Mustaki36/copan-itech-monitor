@@ -1,4 +1,4 @@
-/* COPAN i-TECH MONITOR v0.5.1 | unified shared workspace */
+/* COPAN i-TECH MONITOR v0.5.2 | unified shared workspace */
 (function(){
 'use strict';
 const PROJECT_URL='https://ibfumrtndydhosceiakx.supabase.co',KEY='sb_publishable_Vf8gNc33xN6010FIPg-z2g_e_AdJAEp';
@@ -17,26 +17,47 @@ const auth=document.createElement('section');auth.id='itech-auth';
 auth.innerHTML='<h2>Iniciar sesión · COPAN i-TECH MONITOR</h2><p>Acceso a la aplicación completa con inventario compartido.</p><p id="itech-login-status" role="status">Conectando…</p><form id="itech-login"><label>Correo electrónico<input name="email" type="email" autocomplete="username" required></label><label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button>Iniciar sesión</button><button type="button" id="itech-forgot">Recuperar contraseña</button></form><form id="itech-reset" hidden><label>Nueva contraseña<input name="password" type="password" minlength="12" required autocomplete="new-password"></label><label>Confirmar contraseña<input name="confirm" type="password" minlength="12" required autocomplete="new-password"></label><button>Guardar nueva contraseña</button></form><details id="itech-register"><summary>Crear cuenta nueva</summary><form id="itech-signup"><label>Nombre completo<input name="name" required></label><label>Correo<input name="email" type="email" required></label><label>Contraseña (mínimo 12 caracteres)<input name="password" type="password" minlength="12" required></label><label>Confirmar contraseña<input name="confirm" type="password" minlength="12" required></label><button>Crear cuenta</button></form><p>La cuenta requiere aprobación del administrador.</p></details><p>Tu inventario local no se borra ni se importa automáticamente.</p>';
 document.querySelector('main').prepend(auth);
 document.body.classList.add('itech-locked');
-const syncBtn=$('sync-open'),syncParent=syncBtn.parentNode;
-syncBtn.textContent='Abrir inventario compartido';
-const oldNotice=syncParent.querySelector('p');if(oldNotice)oldNotice.textContent='Aplicación integrada con Supabase · Acceso autorizado.';
+const syncBtn=$('sync-open'),syncParent=$('shared-detail-panel');
+const oldNotice=$('shared-notice');
 const status=document.createElement('p');status.id='itech-status';status.setAttribute('role','status');status.textContent='Sin sesión';syncParent.append(status);
 const buttons=document.createElement('div');buttons.id='itech-actions';buttons.hidden=true;buttons.innerHTML='<button id="itech-download" type="button">Descargar cambios pendientes</button><button id="itech-reload" type="button">Recargar desde servidor</button>';syncParent.append(buttons);
 const importBox=document.createElement('section');importBox.id='itech-import';importBox.hidden=true;auth.after(importBox);
+// Compact connection state; critical sync alerts remain visible outside the collapsed panel.
+function compactState({authorized,revision,pending,frozen,realtime,online,mode,warning}){
+ const suffix=revision===null?'':' · R'+revision;
+ if(frozen||mode==='error'||online===false)return {state:'error',label:!authorized?'Acceso / conexión pendiente':online===false?'Sin conexión'+suffix:'Revisar sincronización'+suffix};
+ if(!authorized)return {state:'neutral',label:'Sin sesión · Inventario compartido'};
+ if(pending)return {state:'wait',label:'Guardando cambios'+suffix};
+ if(warning)return {state:'wait',label:'Revisar respaldos'+suffix};
+ return {state:'online',label:'Conectado'+suffix+' · '+(realtime?'Realtime':'Consulta periódica')};
+}
 function report(message,mode){
- let notes=[];
+ let notes=[],warnings=[];
  if(member){
   try{
    const n=journalEntries(member.user_id).filter(x=>!activeJournal.has(x.key)).length;
-   if(n)notes.push(n+' respaldo(s) de cambios pendientes conservados. Descárgalos y reconcilia antes de repetir cambios.');
-   if(localStorage.getItem('itech-shared-pending-v1')!==null)notes.push('Respaldo de versión anterior sin identidad: conservado; requiere revisión autorizada.');
+   if(n)warnings.push(n+' respaldo(s) de cambios pendientes conservados. Descárgalos y reconcilia antes de repetir cambios.');
+   if(localStorage.getItem('itech-shared-pending-v1')!==null)warnings.push('Respaldo de versión anterior sin identidad: conservado; requiere revisión autorizada.');
    buttons.hidden=!(frozen||n);
    $('itech-download').disabled=!n;
-  }catch{notes.push('No se pudo consultar el almacenamiento local. No borres los datos del navegador.')}
+  }catch{warnings.push('No se pudo consultar el almacenamiento local. No borres los datos del navegador.')}
  }else buttons.hidden=true;
- if(member&&!frozen)notes.unshift(realtimeReady?'Realtime conectado.':'Consulta periódica de respaldo.');
+ if(member&&!frozen)notes.push(realtimeReady?'Realtime conectado.':'Consulta periódica de respaldo.');
+ notes.push(...warnings);
  status.textContent=[message,...notes].join(' ');status.className=mode||'';
+ const compact=compactState({authorized:!!member,revision:rev,pending,frozen:frozen&&!!member,realtime:realtimeReady,online:navigator.onLine,mode,warning:warnings.length>0});
+ const label=$('shared-summary'),overview=$('shared-overview'),alert=$('shared-alert');
+ if(label.textContent!==compact.label)label.textContent=compact.label;
+ overview.dataset.state=compact.state;
+ const attention=[...(mode==='error'||(member&&frozen)?[message]:[]),...warnings].filter(Boolean).join(' ');
+ const notice=attention?'Revisa Detalles: '+attention:'';
+ if(alert.textContent!==notice)alert.textContent=notice;
+ alert.hidden=!notice;
+ syncBtn.textContent=member?'Inventario':'Iniciar sesión';
+ oldNotice.textContent=member?'Supabase · Acceso autorizado · '+(member.display_name||'Usuario autorizado'):'Supabase · Acceso con cuenta autorizada';
+ const logout=$('itech-logout');if(logout)logout.hidden=!member;
 }
+window.__itechCanReload=()=>!member||(!pending&&!frozen);
 function info(message){$('itech-login-status').textContent=message}
 function exportFile(x,filename){const u=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 const local=()=>{try{const x=JSON.parse(localStorage.getItem('itech-monitor-v1')||'null');return valid(x)?x:null}catch{return null}};
@@ -164,7 +185,7 @@ async function authorize(session){
  window.__itechClearReport?.();window.__itechAcademyAccount?.(member.user_id);
  showImport();try{startRealtime()}catch(e){report('Realtime no disponible; consulta periódica activa.','wait')}
  if(!$('itech-logout')){
-  const b=document.createElement('button');b.id='itech-logout';b.textContent='Cerrar sesión';
+  const b=document.createElement('button');b.id='itech-logout';b.type='button';b.textContent='Cerrar sesión';
   b.onclick=async()=>{if(pending&&!frozen)return report('Hay operaciones pendientes; verifica la sincronización antes de salir.','wait');if(frozen&&!confirm('Los cambios no confirmados quedan en el respaldo de esta cuenta. ¿Cerrar sesión?'))return;await api.auth.signOut();location.reload()};
   syncParent.append(b);
  }
@@ -224,7 +245,7 @@ window.addEventListener('offline',()=>{realtimeReady=false;if(member)report('Sin
  const lib=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
  api=lib.createClient(PROJECT_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  api.auth.onAuthStateChange((ev,s)=>{
-  if(ev==='PASSWORD_RECOVERY'&&s){stopRealtime();epoch++;member=null;rev=null;pending=0;source=null;window.__itechClearReport?.();window.__itechAcademyAccount?.(null);recovery=true;document.body.classList.add('itech-locked');auth.hidden=false;$('itech-login').hidden=true;$('itech-register').hidden=true;$('itech-reset').hidden=false;info('Introduce la nueva contraseña.')}
+  if(ev==='PASSWORD_RECOVERY'&&s){stopRealtime();epoch++;member=null;rev=null;pending=0;source=null;window.__itechClearReport?.();window.__itechAcademyAccount?.(null);recovery=true;document.body.classList.add('itech-locked');auth.hidden=false;$('itech-login').hidden=true;$('itech-register').hidden=true;$('itech-reset').hidden=false;info('Introduce la nueva contraseña.');report('Recuperación de contraseña','wait')}
   if(ev==='SIGNED_OUT'&&!recovery){stopRealtime();epoch++;member=null;rev=null;pending=0;source=null;window.__itechClearReport?.();window.__itechAcademyAccount?.(null);frozen=true;document.body.classList.add('itech-locked');auth.hidden=false;buttons.hidden=true;report('Sin sesión');}
  });
  const s=await api.auth.getSession();if(s.error)throw s.error;
