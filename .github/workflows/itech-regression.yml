@@ -39,3 +39,6 @@ jobs:
       - run: bash tests/category-concurrency.sh
         env:
           PGPASSWORD: local-test-only
+      - run: psql -h localhost -U postgres -d postgres -f tests/storage-db.sql
+        env:
+          PGPASSWORD: local-test-only
