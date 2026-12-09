@@ -3,7 +3,7 @@ const url=process.env.API_URL;assert.equal(new URL(url).hostname,'127.0.0.1');
 const make=()=>createClient(url,process.env.ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
 const ok=r=>{if(r.error)throw r.error;return r.data};
 (async()=>{const a=make(),b=make(),c=make();for(const [i,x] of [a,b,c].entries())ok(await x.auth.signInWithPassword({email:'qa'+i+'@example.test',password:'Local-QA-only-2026!'}));
-const op=randomUUID(),req={action:'new',part:'QA-V053',location:'QA shelf',quantity:5,reason:'QA opening'};
+const op=randomUUID(),req={action:'new',part:'QA-V053',location:'Storage · Módulo 1',drawer:'01',quantity:5,reason:'QA opening'};
 const rpc=(x,id,p)=>x.rpc('itech_inventory_apply',{p_operation_id:id,p_request:p});
 assert((await rpc(c,randomUUID(),req)).error);
 const initial=ok(await rpc(a,op,req));const stock=initial.balances[0].stockId;assert(stock);
