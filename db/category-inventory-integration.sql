@@ -49,7 +49,7 @@ begin
     item:=item||jsonb_build_object('categoryId',null);
    else
     perform pg_advisory_xact_lock(6092026);
-    select name into part_category_name from public.itech_categories where id=(p_request->>'categoryId')::uuid and not archived;
+    select c.name into part_category_name from public.itech_categories c where c.id=(p_request->>'categoryId')::uuid and not c.archived;
     if not found then raise exception 'Categoría activa no encontrada'; end if;
     item:=item||jsonb_build_object('categoryId',(p_request->>'categoryId')::uuid,'category',part_category_name);
    end if;
