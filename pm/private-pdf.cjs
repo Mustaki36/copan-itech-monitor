@@ -1,0 +1,5 @@
+'use strict';
+const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
+function store(root){if(!path.isAbsolute(root))throw Error('Absolute private root required');const file=(plant,code,rev)=>{for(const x of [plant,code,rev])if(typeof x!=='string'||!/^[-A-Za-z0-9_]{1,80}$/.test(x))throw Error('Invalid identifier');return path.join(root,plant,code,rev+'.pdf')};return {async put(plant,code,rev,b){if(!Buffer.isBuffer(b)||b.length>5*1024*1024||b.subarray(0,5).toString()!=='%PDF-'||!b.subarray(-1024).includes(Buffer.from('%%EOF')))throw Error('Invalid PDF envelope');const f=file(plant,code,rev);await fs.mkdir(path.dirname(f),{recursive:true,mode:0o700});await fs.writeFile(f,b,{flag:'wx',mode:0o600});return digest(b)},async read(plant,code,rev,sha){const b=await fs.readFile(file(plant,code,rev));if(digest(b)!==sha)throw Error('Integrity failure');return b}}}
+module.exports={store,digest};
