@@ -1,0 +1,632 @@
+[
+  {
+    "code": "MOD1-01",
+    "module": 1,
+    "slot": 1,
+    "area": "Tornillos",
+    "description": "Screws / Tornillo",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-02",
+    "module": 1,
+    "slot": 2,
+    "area": "Screw / Fitting",
+    "description": "Tornillo / Fitting",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-03",
+    "module": 1,
+    "slot": 3,
+    "area": "Fitting / Pneumatic",
+    "description": "Fitting / Pneumatic regulator, valve / Flow control regulator",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-04",
+    "module": 1,
+    "slot": 4,
+    "area": "Electrical S.P.",
+    "description": "Electrical wire / Tape electrical / Terminal block / Circuit breaker / Fuse / Hose clamp",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-05",
+    "module": 1,
+    "slot": 5,
+    "area": "Colimatic / Discovery",
+    "description": "O-ring / Blades / Thermocouple / Spring / TLM Discovery / O-ring cord mold",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-06",
+    "module": 1,
+    "slot": 6,
+    "area": "Flocking / Dissolution",
+    "description": "Sanitary tube / Hose clamp / Electrical tape / Filtros / Bearing / Gear Bonfiglioli",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-07",
+    "module": 1,
+    "slot": 7,
+    "area": "Electrical",
+    "description": "Breaker / Buttons / Limit switches / Power supplies / 3 pin connector / Terminal block",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-08",
+    "module": 1,
+    "slot": 8,
+    "area": "Mechanical",
+    "description": "Motors / Gearbox (Mitsubishi, Bonfiglioli, Festo, Omron, Rexroth, Mini Motor)",
+    "status": "unverified",
+    "note": "Descripción cortada"
+  },
+  {
+    "code": "MOD1-09",
+    "module": 1,
+    "slot": 9,
+    "area": "XTP / Filling",
+    "description": "Sensor / Bearing / Peristaltic pump bearing / XTP shaft bearing / Retain ring",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-10",
+    "module": 1,
+    "slot": 10,
+    "area": "Flocking / Filling",
+    "description": "Timing belt / Belts / XTP spare / Encoded cable / Linear guideway Flocking",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-11",
+    "module": 1,
+    "slot": 11,
+    "area": "Flocking / Colimatic",
+    "description": "Conveyor belt / Pneumatic glue pump / Bearing / Pistola Flocatto / Sprocket",
+    "status": "unverified",
+    "note": "Final cortado"
+  },
+  {
+    "code": "MOD1-12",
+    "module": 1,
+    "slot": 12,
+    "area": "Pneumatic S.P.",
+    "description": "Reguladores / Válvulas / Pressure switches / Pneumatic filters / Blowguns",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-13",
+    "module": 1,
+    "slot": 13,
+    "area": "Flocking S.P.",
+    "description": "Thermocouples / Plastic plugs / Kawasaki clap plates and mounts / Oven conveyors",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-14",
+    "module": 1,
+    "slot": 14,
+    "area": "Flocking / Dissolution",
+    "description": "Gasket Dissolution & Flocking hose / Sanitary manual valve / Clamps / Pipes",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-15",
+    "module": 1,
+    "slot": 15,
+    "area": "Mangas",
+    "description": "Hose / Caniter static guns",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-16",
+    "module": 1,
+    "slot": 16,
+    "area": "Fill. / Coli. / Flock.",
+    "description": "Compact cylinder / Gripper / Gearboxes / Transmisiones / Valves / Actuator / Belt / Hose",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-17",
+    "module": 1,
+    "slot": 17,
+    "area": "Colimatic / Vision",
+    "description": "Módulos de comunicación / Motores / Cables o sensores",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-18",
+    "module": 1,
+    "slot": 18,
+    "area": "Dissolution",
+    "description": "Cylinder / Valves / Pneumatic / Motor / Filter / Switch / Hose",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-19",
+    "module": 1,
+    "slot": 19,
+    "area": "Colimatic Mold",
+    "description": "Moldes de Colimatic / Single Swap silicon gasket",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-20",
+    "module": 1,
+    "slot": 20,
+    "area": "Flocking / Filling",
+    "description": "Filtros",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-21",
+    "module": 1,
+    "slot": 21,
+    "area": "Domino",
+    "description": "Viscosimeter / I-Tech / Drop generator assy / Filter / Domino spares",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-22",
+    "module": 1,
+    "slot": 22,
+    "area": "Molding Spare",
+    "description": "Belt / Nozzle tip / Screw molding / Lube Corp / Flow control / Ball valve / Push fitting",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-23",
+    "module": 1,
+    "slot": 23,
+    "area": "Electrical",
+    "description": "Braker switch / Frequency controller / Roller chain / Pressure transmiter / Safety relay",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-24",
+    "module": 1,
+    "slot": 24,
+    "area": "Pneumatic",
+    "description": "XTP piston / Compact cylinder / Valve",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-25",
+    "module": 1,
+    "slot": 25,
+    "area": "Packaging / Filling",
+    "description": "Cable / Pneumatic cylinder / 3-way valve / Switch / Shaft / Housing blades / Blades",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-26",
+    "module": 1,
+    "slot": 26,
+    "area": "Molding Spare",
+    "description": "Spare for mold",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-27",
+    "module": 1,
+    "slot": 27,
+    "area": "Filling / Colimatic",
+    "description": "Brakes / Blades / Pipes / Torquimeter / Cap height / Transversal housing / Timing pulley",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-28",
+    "module": 1,
+    "slot": 28,
+    "area": "Labelling / Packaging",
+    "description": "Baterías / Poleas / Circuit breaker / Belt Etipack / Rod end bearing / Snap ring",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-29",
+    "module": 1,
+    "slot": 29,
+    "area": "Tools",
+    "description": "Herramientas de los técnicos",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-30",
+    "module": 1,
+    "slot": 30,
+    "area": "Flocking / Filling",
+    "description": "Floccato tower filter / Compressed air filter / Filling filter / Water filter molding",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-31",
+    "module": 1,
+    "slot": 31,
+    "area": "Dissolution / Electrical",
+    "description": "Valves / Gasket / Diaphragm sanitary / Pneumatic cylinder / Controler / Braker switch",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-32",
+    "module": 1,
+    "slot": 32,
+    "area": "Flocking / Filling",
+    "description": "XTP hopper mini motor / Belt drive / Glue hose / Semi-automatic spheres",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-33",
+    "module": 1,
+    "slot": 33,
+    "area": "Electrical",
+    "description": "Shock absorber / Electrical plug / Circuit lock / Receptacle / Tight wrap cable",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-34",
+    "module": 1,
+    "slot": 34,
+    "area": "Millipore",
+    "description": "Display module, UV lamp, Milli-Q filter",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD1-35",
+    "module": 1,
+    "slot": 35,
+    "area": "Piezas sin SP",
+    "description": "",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-01",
+    "module": 2,
+    "slot": 1,
+    "area": "Tornillos",
+    "description": "Screws / Tornillo",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-02",
+    "module": 2,
+    "slot": 2,
+    "area": "Fitting",
+    "description": "Fitting",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-03",
+    "module": 2,
+    "slot": 3,
+    "area": "Electrical / Packaging",
+    "description": "Switch / Flapper / Blades / Brakers / Thermocouple / Heater / Battery / Cable",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-04",
+    "module": 2,
+    "slot": 4,
+    "area": "Colimatic / Electrical",
+    "description": "Colimatic conveyor belt / O-ring / Charger elevator / Digital relay / Robot battery",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-05",
+    "module": 2,
+    "slot": 5,
+    "area": "Out of Service",
+    "description": "Out of Service",
+    "status": "out_of_service",
+    "note": ""
+  },
+  {
+    "code": "MOD2-06",
+    "module": 2,
+    "slot": 6,
+    "area": "Hose",
+    "description": "Pneumatic tubing",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-07",
+    "module": 2,
+    "slot": 7,
+    "area": "Dissolution Tubing",
+    "description": "White and clear tubing, silicone tube",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-08",
+    "module": 2,
+    "slot": 8,
+    "area": "Electrical / Mechanical",
+    "description": "Motor / Gearbox / Servo motor / Circuit breaker / Relay / Connector cable 3 pin and 4 pin",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-09",
+    "module": 2,
+    "slot": 9,
+    "area": "Sensors / XTP S.P.",
+    "description": "Sensores / Cable / Bearing / Timing belt / Glue pallet / Cup plate / Chiller pump / XTP gripper base",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-10",
+    "module": 2,
+    "slot": 10,
+    "area": "Pneumatic Spare",
+    "description": "Flocking S.P. / Resistencias / Regulator / Pneumatic / Conveyor belt / Mixer door gasket",
+    "status": "unverified",
+    "note": "Anotación manuscrita pendiente"
+  },
+  {
+    "code": "MOD2-11",
+    "module": 2,
+    "slot": 11,
+    "area": "Dissolution / Flocking",
+    "description": "Temperture resistance / Gasket / Hose / Pneumatic glue pump / Clamp",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-12",
+    "module": 2,
+    "slot": 12,
+    "area": "Electric / Vision Sys.",
+    "description": "Lentes de cámara / Monitor / USB cable / Ethernet switch / Imago glass / Lamp",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-13",
+    "module": 2,
+    "slot": 13,
+    "area": "Colimatic / Filling",
+    "description": "Pneumatic cylinder / Actuator / Belt",
+    "status": "unverified",
+    "note": "Anotación manuscrita pendiente"
+  },
+  {
+    "code": "MOD2-14",
+    "module": 2,
+    "slot": 14,
+    "area": "Filter",
+    "description": "Filtros / I-Tech Module",
+    "status": "unverified",
+    "note": "Anotación adicional pendiente"
+  },
+  {
+    "code": "MOD2-15",
+    "module": 2,
+    "slot": 15,
+    "area": "Electrical / Colimatic",
+    "description": "Circuit breaker / Electrode cartridge / Electrical spare / Pneumatic valves",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-16",
+    "module": 2,
+    "slot": 16,
+    "area": "Flocking / Filling",
+    "description": "Filter / Actuator / Transmission / Back blowing acrylic / Dryer filter",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-17",
+    "module": 2,
+    "slot": 17,
+    "area": "Colimatic",
+    "description": "Housing blade / Roller chain / Sealing plate with O-ring / Mold plate",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-18",
+    "module": 2,
+    "slot": 18,
+    "area": "Out of Service",
+    "description": "Out of Service",
+    "status": "out_of_service",
+    "note": ""
+  },
+  {
+    "code": "MOD2-19",
+    "module": 2,
+    "slot": 19,
+    "area": "Urisponge",
+    "description": "",
+    "status": "unverified",
+    "note": "Área corregida a mano; descripción anterior tachada"
+  },
+  {
+    "code": "MOD2-20",
+    "module": 2,
+    "slot": 20,
+    "area": "Colimatic / Filling",
+    "description": "Torquimetro / Rotor gear / Frenos / Sprocket / Bellow coupling / V-belt / Media luna",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-21",
+    "module": 2,
+    "slot": 21,
+    "area": "Molding",
+    "description": "O-ring / Snap ring / Thermocouple / Screw BO / Timing belt / Cavidades",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-22",
+    "module": 2,
+    "slot": 22,
+    "area": "Tapes de Facilidades",
+    "description": "Tapes / Facilidades",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-23",
+    "module": 2,
+    "slot": 23,
+    "area": "Dissolution / Filling",
+    "description": "Pneumatic cylinder / Valves / Filter / Electronic brakers / Fridge lamp",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-24",
+    "module": 2,
+    "slot": 24,
+    "area": "Colimatic",
+    "description": "Sealing gasket / E-swap sealing gasket / Roller sprocket",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-25",
+    "module": 2,
+    "slot": 25,
+    "area": "Filling / Flocking",
+    "description": "Bearing / Transmission part / Guide tube / Filter fan",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-26",
+    "module": 2,
+    "slot": 26,
+    "area": "Flocking",
+    "description": "XTP S.P. / Pneumatic valve / Oven conveyor transmission reducer",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-27",
+    "module": 2,
+    "slot": 27,
+    "area": "Dissolution",
+    "description": "Diaphragm pneumatic valve / Safety valve / Nipple / Washing device",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-28",
+    "module": 2,
+    "slot": 28,
+    "area": "XTP / Dissolution",
+    "description": "Filter / Teca-print solvent dilution / Dissolution valve",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-29",
+    "module": 2,
+    "slot": 29,
+    "area": "Filling / Motor",
+    "description": "Motors / Sprocket / Chain / Transmission (Gearbox)",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-30",
+    "module": 2,
+    "slot": 30,
+    "area": "Tools",
+    "description": "Herramientas para S.P. / Equipos especiales / Baterías / Lijas",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-31",
+    "module": 2,
+    "slot": 31,
+    "area": "Out of Service",
+    "description": "Out of Service",
+    "status": "out_of_service",
+    "note": ""
+  },
+  {
+    "code": "MOD2-32",
+    "module": 2,
+    "slot": 32,
+    "area": "All Areas",
+    "description": "Belt / Servo motor / 5 pin connector / Bushing / Solenoid valve / Spring spacer / Safety relay",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-33",
+    "module": 2,
+    "slot": 33,
+    "area": "Filling / E-Swap",
+    "description": "Servo motor / Display / Monitores para las áreas",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-34",
+    "module": 2,
+    "slot": 34,
+    "area": "Molding",
+    "description": "Spare for molding / Band heater",
+    "status": "unverified",
+    "note": ""
+  },
+  {
+    "code": "MOD2-35",
+    "module": 2,
+    "slot": 35,
+    "area": "Parts",
+    "description": "Piezas almacenadas",
+    "status": "unverified",
+    "note": ""
+  }
+]
