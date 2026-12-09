@@ -93,7 +93,7 @@ window.__itechSave=function(){
  if(!valid(db))throw Error('Datos inválidos');
  ensureIds(db);syncSave(clone(db));
 };
-window.__itechReportContext=()=>member&&source&&rev!==null&&!pending&&!frozen?{dataset:clone(source),revision:rev,preparedBy:member.display_name||'Usuario autorizado'}:null;
+window.__itechReportContext=()=>member&&source&&rev!==null&&!pending&&!frozen?{dataset:clone(source),revision:rev,preparedBy:member.display_name||'Usuario autorizado',owner:member.user_id}:null;
 async function fetchWorkspace(){
  const r=await api.from('itech_workspace').select('dataset,revision').eq('id','main').single();
  if(r.error)throw r.error;
@@ -161,7 +161,7 @@ async function authorize(session){
  rev=Number(r.revision);source=clone(r.dataset);db=clone(r.dataset);
  render();document.body.classList.remove('itech-locked','itech-frozen');auth.hidden=true;frozen=false;buttons.hidden=true;
  report('Conectado: '+member.display_name+' · revisión '+rev);
- window.__itechAcademyAccount?.(member.user_id);
+ window.__itechClearReport?.();window.__itechAcademyAccount?.(member.user_id);
  showImport();try{startRealtime()}catch(e){report('Realtime no disponible; consulta periódica activa.','wait')}
  if(!$('itech-logout')){
   const b=document.createElement('button');b.id='itech-logout';b.textContent='Cerrar sesión';
@@ -224,8 +224,8 @@ window.addEventListener('offline',()=>{realtimeReady=false;if(member)report('Sin
  const lib=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
  api=lib.createClient(PROJECT_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  api.auth.onAuthStateChange((ev,s)=>{
-  if(ev==='PASSWORD_RECOVERY'&&s){stopRealtime();epoch++;member=null;rev=null;pending=0;source=null;window.__itechAcademyAccount?.(null);recovery=true;document.body.classList.add('itech-locked');auth.hidden=false;$('itech-login').hidden=true;$('itech-register').hidden=true;$('itech-reset').hidden=false;info('Introduce la nueva contraseña.')}
-  if(ev==='SIGNED_OUT'&&!recovery){stopRealtime();epoch++;member=null;rev=null;pending=0;source=null;window.__itechAcademyAccount?.(null);frozen=true;document.body.classList.add('itech-locked');auth.hidden=false;buttons.hidden=true;report('Sin sesión');}
+  if(ev==='PASSWORD_RECOVERY'&&s){stopRealtime();epoch++;member=null;rev=null;pending=0;source=null;window.__itechClearReport?.();window.__itechAcademyAccount?.(null);recovery=true;document.body.classList.add('itech-locked');auth.hidden=false;$('itech-login').hidden=true;$('itech-register').hidden=true;$('itech-reset').hidden=false;info('Introduce la nueva contraseña.')}
+  if(ev==='SIGNED_OUT'&&!recovery){stopRealtime();epoch++;member=null;rev=null;pending=0;source=null;window.__itechClearReport?.();window.__itechAcademyAccount?.(null);frozen=true;document.body.classList.add('itech-locked');auth.hidden=false;buttons.hidden=true;report('Sin sesión');}
  });
  const s=await api.auth.getSession();if(s.error)throw s.error;
  if(s.data.session&&!recovery){try{await authorize(s.data.session)}catch(e){info(e.message);report('Sesión no autorizada: '+e.message,'error')}}
