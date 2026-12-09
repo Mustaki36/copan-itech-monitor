@@ -19,7 +19,9 @@ function selectField(name,title,options,selected='',required=true){
  for(const [value,caption] of options)i.add(new Option(caption,value));i.value=selected;wrap.append(i);return {wrap,i};
 }
 function status(msg,kind=''){info.textContent=msg;info.dataset.kind=kind}
-let storageRows=[];let categoryRows=[];const filter=el('select');filter.setAttribute('aria-label','Filtrar por categoría');const filterLabel=el('label','Categoría y subcategorías');filterLabel.append(filter);search.closest('label')?.after(filterLabel);if(!filter.isConnected)root.before(filterLabel);filter.add(new Option('Todas las categorías',''));filter.onchange=()=>renderInventory();
+let storageRows=[];const storageFilter=el('select');storageFilter.setAttribute('aria-label','Filtrar módulo y gaveta');root.before(storageFilter);storageFilter.add(new Option('Todas las ubicaciones',''));storageFilter.onchange=renderInventory;
+function refreshStorageFilter(c){const old=storageFilter.value;storageFilter.replaceChildren(new Option('Todas las ubicaciones',''));for(const m of [...new Set(c.inventory.map(x=>x.location).filter(Boolean))].sort()){storageFilter.add(new Option(m,JSON.stringify([m])));for(const d of [...new Set(c.inventory.filter(x=>x.location===m).map(x=>x.locationDetail).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true})))storageFilter.add(new Option(m+' / Gaveta '+d,JSON.stringify([m,d])))}if([...storageFilter.options].some(x=>x.value===old))storageFilter.value=old}
+function storageMatches(x){if(!storageFilter.value)return true;const [m,d]=JSON.parse(storageFilter.value);return x.location===m&&(d===undefined||x.locationDetail===d)}let categoryRows=[];const filter=el('select');filter.setAttribute('aria-label','Filtrar por categoría');const filterLabel=el('label','Categoría y subcategorías');filterLabel.append(filter);search.closest('label')?.after(filterLabel);if(!filter.isConnected)root.before(filterLabel);filter.add(new Option('Todas las categorías',''));filter.onchange=()=>renderInventory();
 function categoryPath(c){const names=[],seen=new Set();while(c&&!seen.has(c.id)){seen.add(c.id);names.unshift(c.name);c=categoryRows.find(x=>x.id===c.parent_id)}return names.join(' / ')}
 function matchesCategory(x,id){if(!id)return true;if(id==='legacy')return !x.categoryId;let c=x.categoryId,seen=new Set();while(c&&!seen.has(c)){if(c===id)return true;seen.add(c);c=categoryRows.find(y=>y.id===c)?.parent_id}return false}
 async function refreshCategories(){const o=ctx()?.owner;if(!o)return;try{const rows=await window.__itechCategoryAPI.list();if(ctx()?.owner!==o)return;categoryRows=rows;const old=filter.value;filter.replaceChildren(new Option('Todas las categorías',''),new Option('Sin categoría asignada','legacy'));for(const c of rows)filter.add(new Option(categoryPath(c)+(c.archived?' (archivada)':''),c.id));filter.value=Array.from(filter.options).some(x=>x.value===old)?old:'';renderInventory()}catch(e){status('Filtro de categorías no disponible: '+e.message,'error')}}
@@ -31,14 +33,14 @@ function addAction(parent,caption,fn,c,style=''){const b=button(caption,fn,style
 function renderInventory(){
  const c=ctx();root.replaceChildren();
  if(!c){$('imc-total').textContent='—';$('imc-locations').textContent='—';add.disabled=true;recover.hidden=true;return}
- const active=c.inventory.filter(x=>!isArchived(x));
+ refreshStorageFilter(c);const active=c.inventory.filter(x=>!isArchived(x));
  $('imc-total').textContent=String(active.reduce((n,x)=>n+Number(x.quantity||0),0));
  $('imc-locations').textContent=String(active.length);
  add.disabled=!allowed(c);recover.hidden=!(c.pending||c.invalidJournal);recover.disabled=c.busy||submitting||c.invalidJournal;
  if(c.invalidJournal)status('Respaldo de movimiento ilegible. No borres los datos del navegador; solicita revisión.','error');
  else if(c.pending&&!submitting)status('Hay un movimiento pendiente. Recupera el mismo identificador antes de registrar otro.','warn');
  const term=search.value.trim().toLocaleLowerCase('es');
- const shown=c.inventory.filter(x=>(archived.checked||!isArchived(x))&&matchesCategory(x,filter.value)&&[labelOf(x),categoryPath(categoryRows.find(y=>y.id===x.categoryId))].join(' ').toLocaleLowerCase('es').includes(term));
+ const shown=c.inventory.filter(x=>(archived.checked||!isArchived(x))&&storageMatches(x)&&matchesCategory(x,filter.value)&&[labelOf(x),categoryPath(categoryRows.find(y=>y.id===x.categoryId))].join(' ').toLocaleLowerCase('es').includes(term));
  if(!shown.length){root.append(el('p',term?'No hay resultados para esta búsqueda.':'No hay ubicaciones registradas para mostrar.','imc-muted'));return}
  for(const x of shown){
   const card=el('article',null,'imc-card'),top=el('div',null,'imc-card-top'),left=el('div'),right=el('div',null,'imc-qty');
