@@ -46,3 +46,13 @@ jobs:
       - run: psql -h localhost -U postgres -d postgres -f tests/storage-db.sql
         env:
           PGPASSWORD: local-test-only
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/browser-acceptance.cjs
+      - run: pdftotext qa-report.pdf - | grep -F QA-PDF-001
