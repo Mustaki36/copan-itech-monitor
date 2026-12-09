@@ -19,7 +19,7 @@ function selectField(name,title,options,selected='',required=true){
  for(const [value,caption] of options)i.add(new Option(caption,value));i.value=selected;wrap.append(i);return {wrap,i};
 }
 function status(msg,kind=''){info.textContent=msg;info.dataset.kind=kind}
-let formState=null,submitting=false,historyState=null,historyTicket=0,owner=null;
+let categoryRows=[];let formState=null,submitting=false,historyState=null,historyTicket=0,owner=null;
 function resetPanels(){formState=null;editor.replaceChildren();editor.hidden=true;historyState=null;historyTicket++;history.replaceChildren();history.hidden=true;status('')}
 function contextStock(id,c=ctx()){return c?.inventory.find(x=>x.recordId===id)||null}
 function allowed(c){return !!c&&!c.busy&&!c.pending&&!c.invalidJournal&&!submitting}
@@ -68,7 +68,8 @@ function renderInventory(){
 }
 function setFormDisabled(value){if(!formState)return;for(const b of formState.form.querySelectorAll('button,input,select,textarea'))b.disabled=value;if(!value)formState.toggleLocation?.()}
 function closeForm(){formState=null;editor.hidden=true;editor.replaceChildren()}
-function openForm(action,stock=null,original=null){
+async function openForm(action,stock=null,original=null){
+ if(action==='new'||action==='edit'){try{categoryRows=await window.__itechCategoryAPI.list()}catch(e){status('Catálogo no disponible: '+e.message,'error');return}}
  const c=ctx();if(!allowed(c)){status('Espera la sincronización o recupera el movimiento pendiente.','warn');return}
  editor.replaceChildren();editor.hidden=false;
  const title=el('h3',kinds[action]||'Movimiento');editor.append(title);
@@ -79,7 +80,7 @@ function openForm(action,stock=null,original=null){
  const form=el('form'),summary=el('div',null,'imc-preview');let category=null,description=null,qty=null,location=null,locker=null,drawer=null,destination=null,part=null,reason=null,ref=null,toggleLocation=null;
  const needsQty=['receive','withdraw','transfer','adjust','new'].includes(action);
  if(action==='new'||action==='edit'){
-  part=field('part','Número de parte','text',stock?.part||'',true,{maxlength:80});form.append(part.wrap);category=field('category','Categoría de pieza','text',stock?.category||'',false,{maxlength:80});description=field('description','Descripción de la pieza','text',stock?.description||'',false,{maxlength:200});form.append(category.wrap,description.wrap);
+  part=field('part','Número de parte','text',stock?.part||'',true,{maxlength:80});form.append(part.wrap);category=selectField('categoryId','Categoría de pieza',[['','Sin asignar / conservar categoría anterior'],...categoryRows.filter(x=>!x.archived||x.id===stock?.categoryId).map(x=>[x.id,(categoryRows.find(p=>p.id===x.parent_id)?.name?categoryRows.find(p=>p.id===x.parent_id).name+' / ':'')+x.name])],stock?.categoryId||'',false);description=field('description','Descripción de la pieza','text',stock?.description||'',false,{maxlength:200});form.append(category.wrap,description.wrap);
   location=field('location','Ubicación del SP (existente o nueva)','text',stock?.location||'',true,{maxlength:120,list:'imc-location-options'});const dl=el('datalist');dl.id='imc-location-options';for(const v of new Set(['Storage · Módulo 1','Storage · Módulo 2','Piso de producción · Locker',...c.inventory.map(x=>x.location).filter(Boolean)])){const o=el('option');o.value=v;dl.append(o)}location.wrap.append(dl);
   locker=selectField('locker','Locker',[['','Seleccionar locker'],['Labelling','Labelling'],['PKG Single Swab','PKG Single Swab']],stock?.locker||'');
   drawer=field('drawer','Número de gaveta','text',stock?.locationDetail||'',true,{maxlength:40});
@@ -121,7 +122,7 @@ function openForm(action,stock=null,original=null){
   if(stock)request.recordId=stock.recordId;
   if(qty)request.quantity=qty.i.value;
   if(destination)request.destinationId=destination.i.value;
-  if(part){request.part=part.i.value.trim();request.category=category.i.value.trim();request.description=description.i.value.trim();request.location=location.i.value.trim();request.locker=locker.i.disabled?'':locker.i.value;request.drawer=drawer.i.disabled?'':drawer.i.value.trim()}
+  if(part){request.part=part.i.value.trim();if(category.i.value&&category.i.value!==stock?.categoryId)request.categoryId=category.i.value;else if(!category.i.value&&stock?.categoryId)request.categoryId=null;request.description=description.i.value.trim();request.location=location.i.value.trim();request.locker=locker.i.disabled?'':locker.i.value;request.drawer=drawer.i.disabled?'':drawer.i.value.trim()}
   if(action==='adjust')request.expected=String(stock.quantity);
   if(action==='edit')request.expectedUpdatedAt=stock.updatedAt||stock.date||null;
   if(action==='reverse')request.reverseOf=original.operation_id;
