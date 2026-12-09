@@ -1,0 +1,22 @@
+\set ON_ERROR_STOP on
+CREATE ROLE qa_planner LOGIN IN ROLE pm_client;
+CREATE ROLE qa_supervisor LOGIN IN ROLE pm_client;
+CREATE ROLE qa_outside LOGIN IN ROLE pm_client;
+CREATE ROLE qa_tech LOGIN IN ROLE pm_client;
+INSERT INTO pm_qa.members VALUES ('qa_planner','A','PLANNER'),('qa_supervisor','A','SUPERVISOR'),('qa_outside','B','PLANNER'),('qa_tech','A','TECH');
+INSERT INTO pm_qa.modules VALUES ('A','QA-001','PR-0001'),('B','QA-002','PR-0002');
+SET SESSION AUTHORIZATION qa_planner;
+INSERT INTO pm_qa.plans(plant,ris,pr,code,revision) VALUES('A','QA-001','PR-0001','P',1);
+DO $$ BEGIN BEGIN INSERT INTO pm_qa.plans(plant,ris,pr,code,revision) VALUES('B','QA-002','PR-0002','P',1); RAISE EXCEPTION 'cross plant allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$;
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_outside;
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM pm_qa.plans) THEN RAISE EXCEPTION 'cross plant read'; END IF; END $$;
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_tech;
+DO $$ BEGIN BEGIN INSERT INTO pm_qa.plans(plant,ris,pr,code,revision) VALUES('A','QA-001','PR-0001','X',1); RAISE EXCEPTION 'tech write allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$;
+RESET SESSION AUTHORIZATION;
+SET SESSION AUTHORIZATION qa_supervisor;
+UPDATE pm_qa.plans SET status='APPROVED',approver=session_user WHERE code='P';
+DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pm_qa.plans WHERE status='APPROVED') OR (SELECT count(*) FROM pm_qa.audit)<>2 THEN RAISE EXCEPTION 'approval or audit missing'; END IF; BEGIN DELETE FROM pm_qa.audit; RAISE EXCEPTION 'audit deletion allowed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $$;
+RESET SESSION AUTHORIZATION;
+SELECT 'PASS isolated PM RLS and audit';
