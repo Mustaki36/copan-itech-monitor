@@ -1,0 +1,5 @@
+'use strict';
+const fs=require('node:fs/promises'),path=require('node:path'),{digest}=require('./private-pdf.cjs');
+async function reconcile(root,rows){const expected=new Map(rows.map(r=>[r.plant+'/'+r.doc_code+'/'+r.revision+'.pdf',r.sha256])),findings=[];async function walk(dir,prefix=''){for(const e of await fs.readdir(dir,{withFileTypes:true})){const key=prefix+e.name,f=path.join(dir,e.name);if(e.isSymbolicLink()){findings.push({key,status:'UNSAFE_LINK'});continue}if(e.isDirectory()){await walk(f,key+'/');continue}if(!e.isFile()){findings.push({key,status:'UNSAFE_ENTRY'});continue}if(!expected.has(key)){findings.push({key,status:'ORPHAN'});continue}const hash=digest(await fs.readFile(f));if(hash!==expected.get(key))findings.push({key,status:'HASH_MISMATCH'});expected.delete(key)}}await walk(root);for(const key of expected.keys())findings.push({key,status:'MISSING'});return findings.sort((a,b)=>a.key.localeCompare(b.key))}
+module.exports={reconcile};
+// Run only with uploads stopped and a complete authorized metadata snapshot. Never auto-delete.
