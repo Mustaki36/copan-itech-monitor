@@ -1,6 +1,6 @@
-/* COPAN i-TECH MONITOR v0.5.2 */
-const C='itech-v0502';
-const CORE=['./','./index.html','./unified.js?v=0502','./reports.js?v=0501','./logo-000.png','./F6268AEB-E450-4589-97FE-E26D6BB4E298.png','./manifest.webmanifest'];
+/* COPAN i-TECH MONITOR v0.5.3 */
+const C='itech-v0503';
+const CORE=['./','./index.html','./unified.js?v=0503','./inventory.js?v=0503','./reports.js?v=0503','./logo-000.png','./F6268AEB-E450-4589-97FE-E26D6BB4E298.png','./manifest.webmanifest'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('itech-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
