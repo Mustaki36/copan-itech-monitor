@@ -1,4 +1,4 @@
-/* COPAN i-TECH MONITOR v0.4.45-dev | unified shared workspace */
+/* COPAN i-TECH MONITOR v0.5.0-dev | unified shared workspace */
 (function(){
 'use strict';
 const PROJECT_URL='https://ibfumrtndydhosceiakx.supabase.co',KEY='sb_publishable_Vf8gNc33xN6010FIPg-z2g_e_AdJAEp';
@@ -57,10 +57,10 @@ function showImport(){
  if(importBox.hidden)return;
  const h=document.createElement('h3');h.textContent='Migración de registros locales';
  const p=document.createElement('p');p.textContent='Encontré '+count+' registros guardados en este dispositivo. Verifica que sean registros reales antes de enviarlos al inventario compartido.';
- const b=document.createElement('button');b.textContent='Importar '+count+' registros';
+ const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Revisar registros antes de importar';preview.append(summary);for(const k of FIELDS){const title=document.createElement('h4');title.textContent=k+' ('+d[k].length+')';preview.append(title);for(const item of d[k]){const p=document.createElement('p');p.textContent=formatRecord(item);preview.append(p)}}const b=document.createElement('button');b.textContent='Importar '+count+' registros';
  b.onclick=()=>{if(pending||frozen)return;if(!confirm('¿Estos '+count+' registros son reales y autorizas migrarlos al inventario compartido?'))return;db=clone(d);render();syncSave(clone(d));importBox.hidden=true};
  const e=document.createElement('button');e.textContent='Descargar copia local';e.onclick=()=>exportFile(d,'ITM-RESPALDO-LOCAL.json');
- importBox.append(h,p,b,e);
+ importBox.append(h,p,preview,b,e);
 }
 async function pull(force){
  if(!member||loading||(!force&&(pending||frozen)))return;
@@ -69,7 +69,7 @@ async function pull(force){
   const r=await fetchWorkspace();
   if(!force&&(pending||frozen))return;
   if(force||rev!==Number(r.revision)){rev=Number(r.revision);source=clone(r.dataset);db=clone(r.dataset);render();showImport()}
-  if(!frozen)report('Conectado · revisión '+rev+' · sincronización automática activa.');
+  if(!frozen)report('Conectado · revisión '+rev+' · última consulta '+new Date().toLocaleTimeString('es-PR')+'.');
  }finally{loading=false}
 }
 async function authorize(session){
