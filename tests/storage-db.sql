@@ -42,4 +42,23 @@ begin
  exception when raise_exception then if sqlerrm<>'Ubicación física no verificada o fuera de servicio' then raise;end if;end;
  if (select count(*) from itech_private.inventory_movements_v053)<>before_count then raise exception 'Rejected movement changed audit';end if;
 end $storage$;
+-- Isolated authenticated-claim movement acceptance; transaction rolled back below.
+do $qa$
+declare req jsonb; a uuid; b uuid; op uuid:=gen_random_uuid(); r jsonb; rev bigint; n bigint;
+begin
+ req:=jsonb_build_object('action','new','part','QA-MOVE','location','QA shelf A','quantity',5,'reason','QA opening');
+ r:=itech_private.inventory_apply_v053(op,req); a:=(r->'balances'->0->>'stockId')::uuid;
+ r:=itech_private.inventory_apply_v053(op,req); if not (r->>'duplicate')::boolean then raise exception 'Replay failed'; end if;
+ begin perform itech_private.inventory_apply_v053(gen_random_uuid(),req); raise exception 'Duplicate accepted' using errcode='XX000'; exception when raise_exception then if sqlerrm not like 'El SP ya existe%' then raise;end if;end;
+ r:=itech_private.inventory_apply_v053(gen_random_uuid(),req||jsonb_build_object('location','QA shelf B','quantity',0)); b:=(r->'balances'->0->>'stockId')::uuid;
+ perform itech_private.inventory_apply_v053(gen_random_uuid(),jsonb_build_object('action','receive','recordId',a,'quantity',4,'reason','Compra recibida','reference','QA-PO'));
+ perform itech_private.inventory_apply_v053(gen_random_uuid(),jsonb_build_object('action','transfer','recordId',a,'destinationId',b,'quantity',3,'reason','QA transfer'));
+ perform itech_private.inventory_apply_v053(gen_random_uuid(),jsonb_build_object('action','adjust','recordId',b,'quantity',2,'expected',3,'reason','QA count'));
+ select revision into rev from public.itech_workspace where id='main';
+ select count(*) into n from itech_private.inventory_movements_v053;
+ begin perform itech_private.inventory_apply_v053(gen_random_uuid(),jsonb_build_object('action','withdraw','recordId',a,'quantity',99,'reason','QA reject'));raise exception 'Negative accepted' using errcode='XX000';exception when raise_exception then if sqlerrm not like 'Existencias insuficientes%' then raise;end if;end;
+ if (select revision from public.itech_workspace where id='main')<>rev or (select count(*) from itech_private.inventory_movements_v053)<>n then raise exception 'Rejected operation changed state';end if;
+ if (select sum((v->>'quantity')::int) from public.itech_workspace w cross join lateral jsonb_array_elements(w.dataset->'inventory') v where v->>'part'='QA-MOVE')<>8 then raise exception 'Balance mismatch';end if;
+ raise notice 'PASS isolated movement receipt, duplicate, transfer, adjustment, rejection and balance';
+end $qa$;
 rollback;
