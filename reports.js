@@ -8,6 +8,7 @@ const schema={
  replacement:{title:'Reemplazos e Instalaciones',sheet:'Reemplazos',cols:[['equipment','Printer (PR)'],['risAtEvent','RIS de la Intervención'],['old','Módulo Retirado'],['new','Módulo Instalado'],['stockPart','SP del Módulo'],['stockSource','Origen del Módulo'],['tech','Técnico'],['installedOn','Fecha Real de Instalación'],['date','Fecha de Registro'],['inventoryOperationId','ID de Movimiento'],['recordId','ID de Registro']]},
  movements:{title:'Historial de Movimientos',sheet:'Movimientos',cols:[['occurred_at','Fecha / Hora (AST)'],['kind','Tipo de Movimiento'],['part','SP / Número de Parte'],['location','Ubicación del SP'],['locker','Locker'],['drawer','Número de Gaveta'],['before_qty','Saldo Anterior'],['delta','Movimiento'],['after_qty','Saldo Resultante'],['actor_name','Usuario'],['reason','Motivo'],['reference','Referencia'],['revision','Revisión'],['operation_id','ID de Operación'],['reverse_of','Reversión de']]}
 };
+function categoryMatch(id,target,rows){const seen=new Set();while(id&&!seen.has(id)){if(id===target)return true;seen.add(id);id=rows.find(x=>x.id===id)?.parent_id}return false}
 const categoryNames=['printer','inspection','inventory','replacement'];
 const movementSelections={movements:['Historial consolidado','Movimientos',null],receipts:['Recepciones de piezas','Recepciones',['receive','new']],withdrawals:['Retiros de piezas','Retiros',['withdraw','replacement']],transfers:['Transferencias de piezas','Transferencias',['transfer']],adjustments:['Ajustes y correcciones','Ajustes',['adjust','edit','archive','reactivate','reverse']]};
 const movementKinds={opening:'Saldo de apertura',receive:'Recepción',withdraw:'Retiro',transfer:'Transferencia',adjust:'Ajuste físico',new:'Nueva ubicación',edit:'Corrección de datos',archive:'Archivado',reactivate:'Reactivado',reverse:'Reversión',replacement:'Retiro por reemplazo'};
@@ -80,8 +81,9 @@ function workbook(r){
  sections.forEach((s,i)=>{files['xl/worksheets/sheet'+(i+1)+'.xml']=sheetXml(s,r)});
  return zip(files);
 }
-if(typeof module==='object'&&module.exports){module.exports={buildReport,workbook,crc32,sheetXml};return}
+if(typeof module==='object'&&module.exports){module.exports={buildReport,workbook,crc32,sheetXml,categoryMatch};return}
 const $=id=>document.getElementById(id),select=$('report-type'),preview=$('report-preview'),root=$('report'),status=$('report-ready'),pdf=$('print-report'),excel=$('excel-report');
+const catFilter=element('select');catFilter.setAttribute('aria-label','Categoría del reporte');const catLabel=element('label','Filtrar inventario por categoría');catLabel.append(catFilter);select.after(catLabel);catFilter.add(new Option('Todas las categorías',''));let reportCats=[];async function loadCats(){const owner=context()?.owner;if(!owner)return;try{const rows=await window.__itechCategoryAPI.list();if(context()?.owner!==owner)return;reportCats=rows;const old=catFilter.value;catFilter.replaceChildren(new Option('Todas las categorías',''));for(const c of rows)catFilter.add(new Option(c.name,c.id));catFilter.value=old;if(catFilter.selectedIndex<0)catFilter.selectedIndex=0}catch(e){status.textContent='Catálogo no disponible: '+e.message}}catFilter.onfocus=loadCats;catFilter.onchange=()=>clear();
 let snapshot=null,snapshotOwner=null,reportTicket=0;
 function clear(){reportTicket++;snapshot=null;snapshotOwner=null;preview.hidden=true;root.replaceChildren();pdf.disabled=excel.disabled=true}
 function element(tag,text){const e=document.createElement(tag);if(text!=null)e.textContent=text;return e}
@@ -117,7 +119,7 @@ $('create-report').onclick=async()=>{
    ctx.movements=rows;
   }
   if(ticket!==reportTicket||context()?.owner!==ctx.owner)return;
-  snapshot=buildReport(ctx,selection);snapshotOwner=ctx.owner;draw(snapshot);
+  if(selection==='inventory'&&catFilter.value){const target=catFilter.value;ctx.dataset={...ctx.dataset,inventory:ctx.dataset.inventory.filter(x=>categoryMatch(x.categoryId,target,reportCats))};}snapshot=buildReport(ctx,selection);snapshotOwner=ctx.owner;draw(snapshot);
   status.textContent='Reporte generado a partir de la revisión '+snapshot.revision+'. Puedes imprimirlo o exportarlo a Excel.';
  }catch(e){if(ticket===reportTicket){clear();status.textContent=e.message}}
  finally{btn.disabled=false}
