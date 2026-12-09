@@ -38,8 +38,8 @@ reset role;
 create table public.itech_workspace(id text primary key,dataset jsonb,revision bigint,updated_at timestamptz,updated_by uuid);
 create table itech_private.inventory_operations_v053(operation_id uuid primary key,actor uuid,action text,request jsonb,result jsonb,target_revision bigint,dataset_hash text,transaction_id text,reverse_of uuid);
 create table itech_private.inventory_movements_v053(operation_id uuid,line_no int,stock_id uuid,kind text,part text,location text,locker text,drawer text,before_qty bigint,delta bigint,after_qty bigint,actor uuid,actor_name text,reason text,reference text,revision bigint,occurred_at timestamptz,related_stock_id uuid);
-create function itech_private.qty_v053(text) returns bigint language sql immutable as $select $1::bigint$;
-create function itech_private.key_v053(jsonb) returns text language sql immutable as $select concat_ws('|',$1->>'part',$1->>'location',$1->>'locker',$1->>'locationDetail')$;
+create function itech_private.qty_v053(text) returns bigint language sql immutable as $q$select $1::bigint$q$;
+create function itech_private.key_v053(jsonb) returns text language sql immutable as $q$select concat_ws('|',$1->>'part',$1->>'location',$1->>'locker',$1->>'locationDetail')$q$;
 insert into public.itech_workspace values('main','{"inventory":[],"replacement":[],"printer":[],"inspection":[]}',0,now(),null);
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
 do $
