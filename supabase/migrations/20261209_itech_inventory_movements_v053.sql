@@ -95,7 +95,7 @@ begin
  actor_label:=coalesce(nullif(actor_label,''),'Usuario autorizado');
  if p_operation_id is null or jsonb_typeof(p_request) is distinct from 'object' or octet_length(p_request::text)>16000 then raise exception 'Solicitud inválida'; end if;
  action_name:=p_request->>'action';reason_text:=btrim(coalesce(p_request->>'reason',''));ref_text:=btrim(coalesce(p_request->>'reference',''));
- if action_name is null or action_name not in ('receive','withdraw','transfer','adjust','new','archive','reactivate','reverse','replacement') then raise exception 'Operación no admitida'; end if;
+ if action_name is null or action_name not in ('receive','withdraw','transfer','adjust','new','edit','archive','reactivate','reverse','replacement') then raise exception 'Operación no admitida'; end if;
  if reason_text='' or length(reason_text)>300 or length(ref_text)>150 then raise exception 'Indica un motivo válido (hasta 300 caracteres) y referencia de hasta 150'; end if;
  if action_name='receive' and lower(reason_text) like 'compra%' and ref_text='' then raise exception 'La recepción de compra requiere referencia de PO o recibo'; end if;
  -- Serialize all movement writes against the canonical workspace revision. Re-read the latest committed balance.
@@ -107,7 +107,7 @@ begin
  end if;
  inv:=w.dataset->'inventory';replacements:=w.dataset->'replacement';new_revision:=w.revision+1;
  stamp_text:=to_char(stamp at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
- if action_name='new' then
+ if action_name in ('new','edit') then
   part_text:=upper(btrim(coalesce(p_request->>'part','')));location_text:=btrim(coalesce(p_request->>'location',''));
   locker_text:=btrim(coalesce(p_request->>'locker',''));drawer_text:=upper(btrim(coalesce(p_request->>'drawer','')));
   if part_text='' or length(part_text)>80 then raise exception 'Número de parte inválido'; end if;
@@ -116,11 +116,21 @@ begin
   elsif location_text='Piso de producción · Locker' then
    if locker_text not in ('Labelling','PKG Single Swab') or drawer_text<>'' then raise exception 'Selecciona un locker válido'; end if;
   else raise exception 'Ubicación no admitida'; end if;
-  qty:=itech_private.qty_v053(p_request->>'quantity');id:=gen_random_uuid();
-  item:=jsonb_build_object('recordId',id,'part',part_text,'location',location_text,'locker',locker_text,'locationDetail',drawer_text,'quantity','0','date',stamp_text,'history','[]'::jsonb);
-  if exists(select 1 from jsonb_array_elements(inv) a where itech_private.key_v053(a)=itech_private.key_v053(item)) then raise exception 'El SP ya existe en esa ubicación; usa Recibir módulos o Reactivar'; end if;
-  inv:=inv||jsonb_build_array(item);
-  changes:=jsonb_build_array(jsonb_build_object('id',id,'delta',qty));
+  item:=jsonb_build_object('part',part_text,'location',location_text,'locker',locker_text,'locationDetail',drawer_text);
+  if action_name='new' then
+   qty:=itech_private.qty_v053(p_request->>'quantity');id:=gen_random_uuid();
+   if exists(select 1 from jsonb_array_elements(inv) a where itech_private.key_v053(a)=itech_private.key_v053(item)) then raise exception 'El SP ya existe en esa ubicación; usa Recibir módulos o Reactivar'; end if;
+   inv:=inv||jsonb_build_array(item||jsonb_build_object('recordId',id,'quantity','0','date',stamp_text,'history','[]'::jsonb));
+   changes:=jsonb_build_array(jsonb_build_object('id',id,'delta',qty));
+  else
+   id:=(p_request->>'recordId')::uuid;
+   select value into item_before from jsonb_array_elements(inv) where value->>'recordId'=id::text;
+   if not found or coalesce(item_before->>'archived','false')='true' then raise exception 'Ubicación activa no encontrada'; end if;
+   if (p_request->>'expectedUpdatedAt') is distinct from coalesce(item_before->>'updatedAt',item_before->>'date') then raise exception 'El registro cambió; vuelve a abrirlo'; end if;
+   if exists(select 1 from jsonb_array_elements(inv) a where a->>'recordId'<>id::text and itech_private.key_v053(a)=itech_private.key_v053(item)) then raise exception 'La ubicación del SP ya existe'; end if;
+   if (item_before||item)=item_before then raise exception 'No hay datos que corregir'; end if;
+   changes:=jsonb_build_array(jsonb_build_object('id',id,'delta',0,'metadata',item));
+  end if;
  elsif action_name='reverse' then
   reverse_id:=(p_request->>'reverseOf')::uuid;
   select * into orig from itech_private.inventory_operations_v053 where operation_id=reverse_id;
@@ -187,7 +197,7 @@ begin
   q_before:=itech_private.qty_v053(item->>'quantity');q_after:=q_before+d;
   if q_after<0 then raise exception 'Existencias insuficientes; no se registró el movimiento'; end if;
   if q_after>2147483647 then raise exception 'La cantidad resultante excede el rango permitido'; end if;
-  item_before:=item;item:=item||jsonb_build_object('quantity',q_after::text,'updatedAt',stamp_text);
+  item_before:=item;item:=item||coalesce(entry->'metadata','{}'::jsonb)||jsonb_build_object('quantity',q_after::text,'updatedAt',stamp_text);
   if entry ? 'archive' then archive_change:=(entry->>'archive')::boolean;item:=item||jsonb_build_object('archived',archive_change);end if;
   item:=jsonb_set(item,'{history}',(case when jsonb_typeof(item_before->'history')='array' then item_before->'history' else '[]'::jsonb end)||jsonb_build_array(jsonb_build_object('changedAt',stamp_text,'previous',item_before-'history','reason',reason_text,'operationId',p_operation_id,'actor',actor_label)),true);
   inv:=jsonb_set(inv,array[idx::text],item,false);
@@ -225,7 +235,7 @@ end $$;
 create trigger zz_itech_inventory_guard_v053 before update of dataset on public.itech_workspace
 for each row execute function itech_private.inventory_guard_v053();
 
-create function itech_private.inventory_history_v053(p_before bigint,p_limit integer,p_max_revision bigint)
+create function itech_private.inventory_history_v053(p_before bigint,p_limit integer,p_max_revision bigint,p_stock_id uuid)
 returns jsonb language plpgsql security definer set search_path=pg_catalog as $$
 declare actor_id uuid:=auth.uid(); result_data jsonb; max_rows integer:=greatest(1,least(coalesce(p_limit,100),250));
 begin
@@ -234,7 +244,7 @@ begin
   select m.seq,m.operation_id,m.stock_id,m.kind,m.part,m.location,m.locker,m.drawer,m.before_qty,m.delta,m.after_qty,m.actor_name,m.reason,m.reference,m.revision,m.occurred_at,m.related_stock_id,o.reverse_of,
   exists(select 1 from itech_private.inventory_operations_v053 r where r.reverse_of=m.operation_id and (p_max_revision is null or r.target_revision<=p_max_revision)) as reversed
   from itech_private.inventory_movements_v053 m join itech_private.inventory_operations_v053 o using(operation_id)
-  where (p_before is null or m.seq<p_before) and (p_max_revision is null or m.revision<=p_max_revision)
+  where (p_before is null or m.seq<p_before) and (p_max_revision is null or m.revision<=p_max_revision) and (p_stock_id is null or m.stock_id=p_stock_id)
   order by m.seq desc limit max_rows
  )
  select jsonb_build_object('rows',coalesce(jsonb_agg(to_jsonb(page) order by seq desc),'[]'::jsonb),'next',case when count(*)=max_rows then min(seq) else null end) into result_data from page;
@@ -244,8 +254,8 @@ end $$;
 -- Public wrappers are INVOKER; privileged functions live in a non-exposed schema and check membership.
 create function public.itech_inventory_apply(p_operation_id uuid,p_request jsonb) returns jsonb
 language sql security invoker set search_path=pg_catalog as $$ select itech_private.inventory_apply_v053(p_operation_id,p_request) $$;
-create function public.itech_inventory_history(p_before bigint default null,p_limit integer default 100,p_max_revision bigint default null) returns jsonb
-language sql security invoker set search_path=pg_catalog as $$ select itech_private.inventory_history_v053(p_before,p_limit,p_max_revision) $$;
-revoke all on function itech_private.inventory_guard_v053(),itech_private.inventory_apply_v053(uuid,jsonb),itech_private.inventory_history_v053(bigint,integer,bigint),public.itech_inventory_apply(uuid,jsonb),public.itech_inventory_history(bigint,integer,bigint) from public,anon,authenticated;
-grant execute on function itech_private.inventory_apply_v053(uuid,jsonb),itech_private.inventory_history_v053(bigint,integer,bigint),public.itech_inventory_apply(uuid,jsonb),public.itech_inventory_history(bigint,integer,bigint) to authenticated;
+create function public.itech_inventory_history(p_before bigint default null,p_limit integer default 100,p_max_revision bigint default null,p_stock_id uuid default null) returns jsonb
+language sql security invoker set search_path=pg_catalog as $$ select itech_private.inventory_history_v053(p_before,p_limit,p_max_revision,p_stock_id) $;
+revoke all on function itech_private.inventory_guard_v053(),itech_private.inventory_apply_v053(uuid,jsonb),itech_private.inventory_history_v053(bigint,integer,bigint,uuid),public.itech_inventory_apply(uuid,jsonb),public.itech_inventory_history(bigint,integer,bigint,uuid) from public,anon,authenticated;
+grant execute on function itech_private.inventory_apply_v053(uuid,jsonb),itech_private.inventory_history_v053(bigint,integer,bigint,uuid),public.itech_inventory_apply(uuid,jsonb),public.itech_inventory_history(bigint,integer,bigint,uuid) to authenticated;
 notify pgrst,'reload schema';
