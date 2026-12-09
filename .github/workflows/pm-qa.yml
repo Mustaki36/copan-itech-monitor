@@ -40,4 +40,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-save --package-lock=false pg@8.13.3
+      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE qa_tech PASSWORD 'qa-role-only'; ALTER ROLE qa_supervisor PASSWORD 'qa-role-only'; ALTER ROLE qa_outside PASSWORD 'qa-role-only';"
+        env:
+          PGPASSWORD: qa-only
       - run: node pm/qa-api.test.cjs
