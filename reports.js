@@ -1,27 +1,43 @@
-/* COPAN i-TECH MONITOR v0.5.1 | confirmed-revision reporting */
+/* COPAN i-TECH MONITOR v0.5.3 | confirmed-revision reporting */
 (function(){
 'use strict';
 const schema={
  printer:{title:'Equipos Registrados',sheet:'Equipos',cols:[['machine','Printer (PR)'],['ris','RIS Asignado'],['model','Modelo'],['serial','Número de Serie'],['date','Fecha de Registro'],['recordId','ID de Registro']]},
  inspection:{title:'Inspecciones y Estado de Módulos',sheet:'Inspecciones',cols:[['equipment','Printer (PR)'],['risAtEvent','RIS de la Intervención'],['remaining','Vida Restante (%)'],['state','Estado'],['tech','Técnico'],['notes','Observaciones'],['date','Fecha de Inspección'],['recordId','ID de Registro']]},
- inventory:{title:'Inventario de Módulos',sheet:'Inventario',cols:[['part','SP / Número de Parte'],['quantity','Cantidad Disponible'],['location','Ubicación del SP'],['locker','Locker'],['locationDetail','Número de Gaveta'],['date','Fecha de Registro'],['updatedAt','Última Actualización'],['recordId','ID de Registro']]},
- replacement:{title:'Reemplazos e Instalaciones',sheet:'Reemplazos',cols:[['equipment','Printer (PR)'],['risAtEvent','RIS de la Intervención'],['old','Módulo Retirado'],['new','Módulo Instalado'],['stockPart','SP del Módulo'],['stockSource','Origen del Módulo'],['tech','Técnico'],['installedOn','Fecha Real de Instalación'],['date','Fecha de Registro'],['recordId','ID de Registro']]}
+ inventory:{title:'Inventario de Módulos',sheet:'Inventario',cols:[['part','SP / Número de Parte'],['quantity','Cantidad Disponible'],['location','Ubicación del SP'],['locker','Locker'],['locationDetail','Número de Gaveta'],['date','Fecha de Registro'],['updatedAt','Última Actualización'],['stockStatus','Estado de Ubicación'],['recordId','ID de Registro']]},
+ replacement:{title:'Reemplazos e Instalaciones',sheet:'Reemplazos',cols:[['equipment','Printer (PR)'],['risAtEvent','RIS de la Intervención'],['old','Módulo Retirado'],['new','Módulo Instalado'],['stockPart','SP del Módulo'],['stockSource','Origen del Módulo'],['tech','Técnico'],['installedOn','Fecha Real de Instalación'],['date','Fecha de Registro'],['inventoryOperationId','ID de Movimiento'],['recordId','ID de Registro']]},
+ movements:{title:'Historial de Movimientos',sheet:'Movimientos',cols:[['occurred_at','Fecha / Hora (AST)'],['kind','Tipo de Movimiento'],['part','SP / Número de Parte'],['location','Ubicación del SP'],['locker','Locker'],['drawer','Número de Gaveta'],['before_qty','Saldo Anterior'],['delta','Movimiento'],['after_qty','Saldo Resultante'],['actor_name','Usuario'],['reason','Motivo'],['reference','Referencia'],['revision','Revisión'],['operation_id','ID de Operación'],['reverse_of','Reversión de']]}
 };
-const categoryNames=Object.keys(schema);
-const numeric=new Set(['remaining','quantity']);
+const categoryNames=['printer','inspection','inventory','replacement'];
+const movementSelections={movements:['Historial consolidado','Movimientos',null],receipts:['Recepciones de módulos','Recepciones',['receive','new']],withdrawals:['Retiros de módulos','Retiros',['withdraw','replacement']],transfers:['Transferencias de módulos','Transferencias',['transfer']],adjustments:['Ajustes y correcciones','Ajustes',['adjust','edit','archive','reactivate','reverse']]};
+const movementKinds={opening:'Saldo de apertura',receive:'Recepción',withdraw:'Retiro',transfer:'Transferencia',adjust:'Ajuste físico',new:'Nueva ubicación',edit:'Corrección de datos',archive:'Archivado',reactivate:'Reactivado',reverse:'Reversión',replacement:'Retiro por reemplazo'};
+const numeric=new Set(['remaining','quantity','before_qty','delta','after_qty','revision']);
 const value=(x,k)=>{
+ if(k==='stockStatus')return String(x.archived)==='true'?'ARCHIVADA':'ACTIVA';
+ if(k==='kind')return movementKinds[x[k]]||String(x[k]||'—');
  if(k==='state'){const n=Number(x.remaining);return x.remaining==null||x.remaining===''||!Number.isFinite(n)?'SIN LECTURA':n<=15?'CRÍTICO':n<=30?'PREVENTIVO':'NORMAL'}
  if(k==='stockSource'&&x[k]){try{const a=JSON.parse(x[k]);if(Array.isArray(a))return a.filter(Boolean).join(' / ')}catch{}}
  if(numeric.has(k)&&x[k]!=null&&x[k]!==''&&Number.isFinite(Number(x[k])))return Number(x[k]);
  if(x[k]==null||x[k]==='')return '—';
- if(['date','updatedAt'].includes(k)&&Number.isFinite(Date.parse(x[k])))return new Date(x[k]).toLocaleString('es-PR',{timeZone:'America/Puerto_Rico'});
+ if(['date','updatedAt','occurred_at'].includes(k)&&Number.isFinite(Date.parse(x[k])))return new Date(x[k]).toLocaleString('es-PR',{timeZone:'America/Puerto_Rico'});
  return String(x[k]);
 };
 function buildReport(ctx,selection,at=new Date().toISOString()){
  if(!ctx||!ctx.dataset||!Number.isFinite(Number(ctx.revision)))throw Error('Sin revisión confirmada');
  const selected=selection==='all'?categoryNames:[selection];
- if(selected.some(k=>!schema[k]||!Array.isArray(ctx.dataset[k])))throw Error('Tipo de reporte inválido');
- return {title:selection==='all'?'Reporte Maestro':schema[selection].title,revision:Number(ctx.revision),preparedBy:String(ctx.preparedBy||'Usuario autorizado'),generatedAt:at,sections:selected.map(k=>({key:k,title:schema[k].title,sheet:schema[k].sheet,headers:schema[k].cols.map(c=>c[1]),rows:ctx.dataset[k].map(r=>schema[k].cols.map(c=>value(r,c[0])))}))};
+ let sections,title;
+ if(Object.hasOwn(movementSelections,selection)){
+  if(!Array.isArray(ctx.movements))throw Error('Historial de movimientos no confirmado');
+  const [heading,sheet,types]=movementSelections[selection], cols=schema.movements.cols;
+  const records=ctx.movements.filter(x=>Number(x.revision)<=Number(ctx.revision)&&(!types||types.includes(x.kind)));
+  title=heading;sections=[{key:'movements',title:heading,sheet,headers:cols.map(c=>c[1]),rows:records.map(x=>cols.map(c=>value(x,c[0])))}];
+ }else{
+  if(selected.some(k=>!categoryNames.includes(k)||!Array.isArray(ctx.dataset[k])))throw Error('Tipo de reporte inválido');
+  title=selection==='all'?'Reporte Maestro':schema[selection].title;
+  sections=selected.map(k=>({key:k,title:schema[k].title,sheet:schema[k].sheet,headers:schema[k].cols.map(c=>c[1]),rows:ctx.dataset[k].map(r=>schema[k].cols.map(c=>value(r,c[0])))}));
+  if(selection==='all'&&Array.isArray(ctx.movements)){const m=buildReport(ctx,'movements',at);sections.push(...m.sections)}
+ }
+ return {title,revision:Number(ctx.revision),preparedBy:String(ctx.preparedBy||'Usuario autorizado'),generatedAt:at,sections};
 }
 const dateLabel=r=>new Date(r.generatedAt).toLocaleString('es-PR',{timeZone:'America/Puerto_Rico'});
 const xml=s=>String(s??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
@@ -66,8 +82,8 @@ function workbook(r){
 }
 if(typeof module==='object'&&module.exports){module.exports={buildReport,workbook,crc32,sheetXml};return}
 const $=id=>document.getElementById(id),select=$('report-type'),preview=$('report-preview'),root=$('report'),status=$('report-ready'),pdf=$('print-report'),excel=$('excel-report');
-let snapshot=null,snapshotOwner=null;
-function clear(){snapshot=null;snapshotOwner=null;preview.hidden=true;root.replaceChildren();pdf.disabled=excel.disabled=true}
+let snapshot=null,snapshotOwner=null,reportTicket=0;
+function clear(){reportTicket++;snapshot=null;snapshotOwner=null;preview.hidden=true;root.replaceChildren();pdf.disabled=excel.disabled=true}
 function element(tag,text){const e=document.createElement(tag);if(text!=null)e.textContent=text;return e}
 function draw(r){
  root.replaceChildren();$('report-title').textContent=r.title;
@@ -83,7 +99,29 @@ function draw(r){
 }
 function context(){return window.__itechReportContext?.()||null}
 select.onchange=()=>{clear();status.textContent='Selecciona Crear Reporte para consultar la revisión confirmada.'};
-$('create-report').onclick=()=>{try{const ctx=context();if(!ctx)throw Error('Inicia sesión y espera la confirmación de los cambios antes de generar el reporte.');snapshot=buildReport(ctx,select.value);snapshotOwner=ctx.owner;draw(snapshot);status.textContent='Reporte generado a partir de la revisión '+snapshot.revision+'. Puedes imprimirlo o exportarlo a Excel.'}catch(e){clear();status.textContent=e.message}};
+$('create-report').onclick=async()=>{
+ clear();const ticket=reportTicket,selection=select.value,btn=$('create-report');
+ btn.disabled=true;status.textContent='Consultando revisión confirmada…';
+ try{
+  const ctx=context();if(!ctx)throw Error('Inicia sesión y espera la confirmación de los cambios antes de generar el reporte.');
+  if(selection==='all'||Object.hasOwn(movementSelections,selection)){
+   const service=window.__itechInventoryAPI;if(!service)throw Error('Servicio de movimientos no disponible');
+   const rows=[];let cursor=null;do{
+    const page=await service.history({before:cursor,limit:250,maxRevision:ctx.revision});
+    if(ticket!==reportTicket||context()?.owner!==ctx.owner)return;
+    rows.push(...page.rows);
+    if(rows.length>25000)throw Error('Historial superior a 25,000 líneas; solicita una exportación controlada');
+    if(page.next!=null&&cursor!==null&&Number(page.next)>=Number(cursor))throw Error('Cursor de historial inválido');
+    cursor=page.next;
+   }while(cursor!=null);
+   ctx.movements=rows;
+  }
+  if(ticket!==reportTicket||context()?.owner!==ctx.owner)return;
+  snapshot=buildReport(ctx,selection);snapshotOwner=ctx.owner;draw(snapshot);
+  status.textContent='Reporte generado a partir de la revisión '+snapshot.revision+'. Puedes imprimirlo o exportarlo a Excel.';
+ }catch(e){if(ticket===reportTicket){clear();status.textContent=e.message}}
+ finally{btn.disabled=false}
+};
 function allowed(){const c=context();if(!snapshot||!c||c.owner!==snapshotOwner){clear();status.textContent='El reporte requiere una sesión y revisión confirmadas. Créalo nuevamente.';return false}return true}
 pdf.onclick=()=>{if(allowed())window.print()};
 excel.onclick=()=>{if(!allowed())return;try{const data=workbook(snapshot),url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=element('a');a.href=url;a.download='COPAN-iTECH-'+select.value+'-R'+snapshot.revision+'-'+snapshot.generatedAt.slice(0,10)+'.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='Excel generado · revisión '+snapshot.revision}catch(e){status.textContent='No se pudo generar Excel: '+e.message}};

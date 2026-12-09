@@ -5,7 +5,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const code=read('unified.js'),html=read('index.html'),sw=read('sw.js'),reports=read('reports.js');
 new Function(code);new Function(sw);new Function(reports);
 for(const b of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g))if(!b[1].includes('src='))new Function(b[2]);
-assert(html.includes('v0.5.2'));assert(html.includes('./unified.js?v=0502'));assert(sw.includes('./unified.js?v=0502'));assert(html.includes('./reports.js?v=0501'));assert(sw.includes('./reports.js?v=0501'));assert(sw.includes('itech-v0502'));
+assert(html.includes('v0.5.3'));for(const p of ['unified.js','inventory.js','reports.js']){assert(html.includes('./'+p+'?v=0503'));assert(sw.includes('./'+p+'?v=0503'))}assert(sw.includes('itech-v0503'));new Function(read('inventory.js'));
 const idsSource=code.slice(code.indexOf('const ensureIds='),code.indexOf('const style='));
 const realtimeSource=code.slice(code.indexOf('function requestRefresh(){'),code.indexOf('async function authorize(session){'));
 const make=new Function('api','crypto',"const FIELDS=['printer','inspection','inventory','replacement'];let member={user_id:'QA'},rev=2,epoch=1,loading=false,pending=0,frozen=false,realtimeChannel=null,realtimeReady=false,refreshRequested=false;let pulls=0;const report=()=>{};const pull=async()=>{pulls++};"+idsSource+realtimeSource+"return {start:startRealtime,stop:stopRealtime,ids:ensureIds,pulls:()=>pulls,setPending:x=>pending=x,refresh:requestRefresh,queued:()=>refreshRequested};");
@@ -29,3 +29,16 @@ const compact=new Function(code.slice(code.indexOf('function compactState('),cod
 const options={authorized:true,revision:2,pending:0,frozen:false,realtime:false,online:true,mode:'',warning:false};
 for(const [patch,state,label] of [[{},'online','Consulta periódica'],[{realtime:true},'online','Realtime'],[{pending:2},'wait','Guardando'],[{frozen:true},'error','Revisar'],[{online:false},'error','Sin conexión'],[{warning:true},'wait','respaldos'],[{authorized:false,revision:null},'neutral','Sin sesión'],[{mode:'error'},'error','Revisar']]){const actual=compact({...options,...patch});assert.equal(actual.state,state);assert(actual.label.includes(label));}
 console.log('PASS: 8 compact toolbar states.');
+
+const moveCtx={...fixture,movements:[
+ {kind:'receive',part:'QA',before_qty:10,delta:5,after_qty:15,revision:7,reference:'=unsafe'},
+ {kind:'withdraw',part:'QA',before_qty:15,delta:-1,after_qty:14,revision:8},
+ {kind:'transfer',part:'QA',before_qty:15,delta:-3,after_qty:12,revision:7}]};
+const movementReport=buildReport(moveCtx,'movements');
+assert.equal(movementReport.sections[0].rows.length,2);
+assert.equal(buildReport(moveCtx,'receipts').sections[0].rows.length,1);
+assert.equal(buildReport(moveCtx,'withdrawals').sections[0].rows.length,0);
+assert.equal(buildReport(moveCtx,'transfers').sections[0].rows.length,1);
+assert.equal(buildReport(moveCtx,'all').sections.length,5);
+assert(workbook(movementReport).length>1000);assert(!sheetXml(movementReport.sections[0],movementReport).includes('<f>'));
+console.log('PASS: movement report filters, immutable confirmed revision and XLSX.');
