@@ -99,7 +99,7 @@ begin
  if reason_text='' or length(reason_text)>300 or length(ref_text)>150 then raise exception 'Indica un motivo válido (hasta 300 caracteres) y referencia de hasta 150'; end if;
  if action_name='receive' and lower(reason_text) like 'compra%' and ref_text='' then raise exception 'La recepción de compra requiere referencia de PO o recibo'; end if;
  -- Serialize all movement writes against the canonical workspace revision. Re-read the latest committed balance.
- select dataset,revision into strict w from public.itech_workspace where id='main' for update;
+ select ws.dataset,ws.revision into strict w from public.itech_workspace ws where ws.id='main' for update;
  select * into prior from itech_private.inventory_operations_v053 where operation_id=p_operation_id;
  if found then
   if prior.actor is distinct from actor_id or prior.request is distinct from p_request then raise exception 'Identificador de operación ya utilizado con otros datos' using errcode='23505'; end if;
@@ -213,7 +213,7 @@ begin
   insert into itech_private.inventory_movements_v053(operation_id,line_no,stock_id,kind,part,location,locker,drawer,before_qty,delta,after_qty,actor,actor_name,reason,reference,revision,occurred_at,related_stock_id)
   values(p_operation_id,(entry->>'line')::int,(entry->>'stockId')::uuid,action_name,entry->>'part',entry->>'location',entry->>'locker',entry->>'drawer',(entry->>'before')::bigint,(entry->>'delta')::bigint,(entry->>'after')::bigint,actor_id,actor_label,reason_text,ref_text,new_revision,stamp,(entry->>'related')::uuid);
  end loop;
- update public.itech_workspace set dataset=working,revision=new_revision,updated_at=stamp,updated_by=actor_id where id='main' and revision=w.revision;
+ update public.itech_workspace ws set dataset=working,revision=new_revision,updated_at=stamp,updated_by=actor_id where ws.id='main' and ws.revision=w.revision;
  if not found then raise exception 'No se pudo confirmar la revisión'; end if;
  return result_data;
 end $$;
