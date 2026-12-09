@@ -298,9 +298,9 @@ $('itech-reload').onclick=async()=>{
 };
 $('itech-login').onsubmit=async e=>{
  e.preventDefault();if(!api)return info('Supabase todavía no está disponible');
- const f=new FormData(e.target);info('Validando cuenta…');
+ const form=e.target;if(form.dataset.busy==='1')return;form.dataset.busy='1';const f=new FormData(form);info('Validando cuenta…');
  try{const a=await api.auth.signInWithPassword({email:String(f.get('email')).trim(),password:String(f.get('password'))});if(a.error)throw a.error;await authorize(a.data.session);e.target.reset()}
- catch(err){info(err.code==='invalid_credentials'?'Correo o contraseña incorrectos.':err.message)}
+ catch(err){info(err.code==='invalid_credentials'?'Correo o contraseña incorrectos.':err.message)}finally{delete form.dataset.busy}
 };
 $('itech-forgot').onclick=async()=>{
  const e=$('itech-login').elements.email;if(!e.value||!e.checkValidity())return e.reportValidity();
@@ -308,11 +308,11 @@ $('itech-forgot').onclick=async()=>{
  try{const r=await api.auth.resetPasswordForEmail(e.value.trim(),{redirectTo:new URL('./index.html',location.href).href});if(r.error)throw r.error;info('Solicitud enviada. Si la cuenta existe, recibirás un correo de recuperación.')}catch(err){info(err.message)}
 };
 $('itech-reset').onsubmit=async e=>{
- e.preventDefault();const f=e.target.elements;if(f.password.value!==f.confirm.value)return info('Las contraseñas no coinciden');
+ e.preventDefault();if(!api||!recovery)return info('Abre un enlace de recuperación válido.');const f=e.target.elements;if(f.password.value!==f.confirm.value)return info('Las contraseñas no coinciden');
  try{const r=await api.auth.updateUser({password:f.password.value});if(r.error)throw r.error;recovery=false;e.target.hidden=true;$('itech-login').hidden=false;$('itech-register').hidden=false;history.replaceState(null,'',location.pathname);info('Contraseña actualizada. Puedes iniciar sesión.');await api.auth.signOut()}catch(err){info(err.message)}
 };
 $('itech-signup').onsubmit=async e=>{
- e.preventDefault();const f=new FormData(e.target);if(f.get('password')!==f.get('confirm'))return info('Las contraseñas no coinciden');
+ e.preventDefault();if(!api)return info('Supabase todavía no está disponible');const f=new FormData(e.target);if(f.get('password')!==f.get('confirm'))return info('Las contraseñas no coinciden');
  try{const r=await api.auth.signUp({email:String(f.get('email')).trim(),password:String(f.get('password')),options:{emailRedirectTo:new URL('./index.html',location.href).href,data:{display_name:String(f.get('name'))}}});if(r.error)throw r.error;if(r.data.session)await api.auth.signOut();e.target.reset();info('Registro procesado. Confirma el correo y solicita autorización al administrador.')}catch(err){info(err.message)}
 };
 setInterval(()=>requestRefresh(),9000);
