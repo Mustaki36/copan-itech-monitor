@@ -8,8 +8,9 @@ const ok=r=>{if(r.error)throw r.error;return r.data};
 for(const [i,c] of [a,b,outsider].entries()){const email='qa'+i+'@example.test';const u=ok(await admin.auth.admin.createUser({email,password,email_confirm:true})).user;if(i<2)ok(await admin.from('qa_members').insert({user_id:u.id}));ok(await c.auth.signInWithPassword({email,password}));assert.equal(ok(await c.auth.getUser()).user.id,u.id);}
 assert.notEqual(ok(await a.auth.getUser()).user.id,ok(await b.auth.getUser()).user.id);
 assert.equal(ok(await outsider.from('qa_workspace').select('*')).length,0);
-let resolveEvent;const event=new Promise(resolve=>{resolveEvent=resolve});const channel=b.channel('qa-workspace').on('postgres_changes',{event:'UPDATE',schema:'public',table:'qa_workspace'},p=>resolveEvent(p.new));
-try{await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Subscription timeout')),20000);channel.subscribe(s=>{if(s==='SUBSCRIBED'){clearTimeout(timer);resolve()}else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'){clearTimeout(timer);reject(Error(s))}})});
+let resolveEvent;const event=new Promise(resolve=>{resolveEvent=resolve});await b.realtime.setAuth(ok(await b.auth.getSession()).session.access_token);
+const channel=b.channel('qa-workspace').on('postgres_changes',{event:'UPDATE',schema:'public',table:'qa_workspace'},p=>resolveEvent(p.new));
+try{await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Subscription timeout')),20000);channel.subscribe((s,e)=>{console.log('Realtime subscription:',s,e?.message||'');if(s==='SUBSCRIBED'){clearTimeout(timer);resolve()}else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'){clearTimeout(timer);reject(Error(s))}})});
 ok(await a.from('qa_workspace').update({quantity:8,revision:1}).eq('id','main').select().single());
 let timer;const received=await Promise.race([event,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Realtime timeout')),20000)})]).finally(()=>clearTimeout(timer));assert.equal(received.quantity,8);assert.equal(received.revision,1);assert.equal(ok(await b.from('qa_workspace').select('*').single()).quantity,8);
 console.log('PASS local Supabase Auth two independent users, outsider RLS, committed Realtime event and readback');
