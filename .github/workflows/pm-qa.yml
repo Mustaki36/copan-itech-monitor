@@ -33,6 +33,6 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
-      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f pm/sql/001_isolated.sql -f pm/sql/security.test.sql
+      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f pm/sql/001_isolated.sql -f pm/sql/security.test.sql -f pm/sql/002_orders.sql -f pm/sql/orders.test.sql
         env:
           PGPASSWORD: qa-only
