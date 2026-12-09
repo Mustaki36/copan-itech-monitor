@@ -25,6 +25,8 @@ jobs:
               grep -q 'Registrar nueva pieza' inventory.js
               grep -q 'Recibir mercancía' inventory.js
               node --check inventory.js
+              if ! curl -fsSL --max-time 15 "$base/physical-qa.html?v=2" -o physical-qa.html || ! grep -q "Guardado bloqueado" physical-qa.html; then sleep 15; continue; fi
+              echo "PASS public physical QA recovery guard"
               echo "PASS public HTML, cache 0609, inventory controls and Storage assets"
               exit 0
             fi
