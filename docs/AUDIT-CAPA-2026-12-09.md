@@ -3,7 +3,7 @@
 
 | ID | Prioridad | Área | Acción | Criterio de aceptación | Estado |
 |---|---|---|---|---|---|
-| AUD-001 | Alta | Documentación | Manual vigente y README histórico diferenciado | Manual publicado y revisión Drive | Abierto |
+| AUD-001 | Alta | Documentación | Manual vigente y README histórico diferenciado | Manual publicado y revisión Drive | Documentado; revisión independiente pendiente |
 | AUD-002 | Crítica | Seguridad | Autorizar roles PM individuales | Dos cuentas autorizadas y pruebas RLS | Abierto |
 | AUD-003 | Crítica | Tecnología | Validar Realtime real | Dos sesiones independientes con cambios autorizados | Abierto |
 | AUD-004 | Alta | QA | Aislar contextos de descarga | 14 archivos y CI PASS | Verificado técnicamente; revisión independiente pendiente |
@@ -21,3 +21,5 @@
 Run 48433020099: seguridad PASS; exportación FAIL tras diez descargas incluso con recarga. No publicar como aceptado. Conservar v0.01 y datos.
 
 Evidencia AUD-004: run 48433502809 PASS, artefacto 16347902037 inspeccionado: ZIP íntegro, 7 PDF legibles de una página con imagen y título, 7 XLSX legibles con imagen PNG y relaciones de dibujo internas. Datos vacíos aislados. Contextos independientes resolvieron el fallo de CI; no prueba descargas ilimitadas en producción. AUD-005 abierto: openpyxl no reconoce imágenes visibles. Revisión independiente pendiente.
+
+AUD-001: manual vigente editable creado en carpeta Drive del proyecto, ID 1hGxxcbsoG5dU0s0hwkh-ytErrnacP3nQihE89cYBLL8; README históricos conservados. Revisión independiente pendiente. AUD-002/003: requieren autorización de cuentas individuales y roles específicos, sin elevación automática.
