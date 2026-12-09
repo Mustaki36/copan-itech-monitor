@@ -18,6 +18,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node pm/browser.test.cjs
       - run: node pm/live.test.cjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pm-live-export-evidence
+          path: live-evidence/
+          retention-days: 3
   security:
     runs-on: ubuntu-24.04
     services:
