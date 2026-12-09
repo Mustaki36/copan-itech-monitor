@@ -1,0 +1,11 @@
+create table public.qa_members(user_id uuid primary key references auth.users(id));
+create table public.qa_workspace(id text primary key, revision integer not null, quantity integer not null);
+alter table public.qa_members enable row level security;
+alter table public.qa_workspace enable row level security;
+grant select on public.qa_members to authenticated;
+grant select,update on public.qa_workspace to authenticated;
+create policy own_member on public.qa_members for select to authenticated using (user_id=auth.uid());
+create policy read_workspace on public.qa_workspace for select to authenticated using (exists(select 1 from public.qa_members where user_id=auth.uid()));
+create policy write_workspace on public.qa_workspace for update to authenticated using (exists(select 1 from public.qa_members where user_id=auth.uid())) with check (exists(select 1 from public.qa_members where user_id=auth.uid()));
+insert into public.qa_workspace values ('main',0,5);
+alter publication supabase_realtime add table public.qa_workspace;
