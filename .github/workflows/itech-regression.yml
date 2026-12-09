@@ -1,7 +1,7 @@
 name: i-TECH regression
 on:
   push:
-    branches: ['develop/v0.6.0','develop/storage-locations']
+    branches: [main, 'develop/v0.6.0','develop/storage-locations']
   pull_request:
     branches: [main]
 permissions:
@@ -16,6 +16,7 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/static-check.cjs
+      - run: node tests/inventory-ui.cjs
       - run: python -m pip install --quiet cairosvg opencv-python-headless
       - run: node tests/export-qr.cjs | python tests/decode-qr.py
   database:
