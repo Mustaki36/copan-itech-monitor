@@ -19,7 +19,7 @@ function selectField(name,title,options,selected='',required=true){
  for(const [value,caption] of options)i.add(new Option(caption,value));i.value=selected;wrap.append(i);return {wrap,i};
 }
 function status(msg,kind=''){info.textContent=msg;info.dataset.kind=kind}
-let categoryRows=[];const filter=el('select');filter.setAttribute('aria-label','Filtrar por categoría');const filterLabel=el('label','Categoría y subcategorías');filterLabel.append(filter);search.closest('label')?.after(filterLabel);if(!filter.isConnected)root.before(filterLabel);filter.add(new Option('Todas las categorías',''));filter.onchange=()=>renderInventory();
+let storageRows=[];let categoryRows=[];const filter=el('select');filter.setAttribute('aria-label','Filtrar por categoría');const filterLabel=el('label','Categoría y subcategorías');filterLabel.append(filter);search.closest('label')?.after(filterLabel);if(!filter.isConnected)root.before(filterLabel);filter.add(new Option('Todas las categorías',''));filter.onchange=()=>renderInventory();
 function categoryPath(c){const names=[],seen=new Set();while(c&&!seen.has(c.id)){seen.add(c.id);names.unshift(c.name);c=categoryRows.find(x=>x.id===c.parent_id)}return names.join(' / ')}
 function matchesCategory(x,id){if(!id)return true;if(id==='legacy')return !x.categoryId;let c=x.categoryId,seen=new Set();while(c&&!seen.has(c)){if(c===id)return true;seen.add(c);c=categoryRows.find(y=>y.id===c)?.parent_id}return false}
 async function refreshCategories(){const o=ctx()?.owner;if(!o)return;try{const rows=await window.__itechCategoryAPI.list();if(ctx()?.owner!==o)return;categoryRows=rows;const old=filter.value;filter.replaceChildren(new Option('Todas las categorías',''),new Option('Sin categoría asignada','legacy'));for(const c of rows)filter.add(new Option(categoryPath(c)+(c.archived?' (archivada)':''),c.id));filter.value=Array.from(filter.options).some(x=>x.value===old)?old:'';renderInventory()}catch(e){status('Filtro de categorías no disponible: '+e.message,'error')}}
@@ -73,7 +73,7 @@ function renderInventory(){
 function setFormDisabled(value){if(!formState)return;for(const b of formState.form.querySelectorAll('button,input,select,textarea'))b.disabled=value;if(!value)formState.toggleLocation?.()}
 function closeForm(){formState=null;editor.hidden=true;editor.replaceChildren()}
 async function openForm(action,stock=null,original=null){
- if(action==='new'||action==='edit'){try{categoryRows=await window.__itechCategoryAPI.list()}catch(e){status('Catálogo no disponible: '+e.message,'error');return}}
+ if(action==='new'||action==='edit'){try{[categoryRows,storageRows]=await Promise.all([window.__itechCategoryAPI.list(),window.__itechStorageAPI.list()])}catch(e){status('Catálogo no disponible: '+e.message,'error');return}}
  const c=ctx();if(!allowed(c)){status('Espera la sincronización o recupera el movimiento pendiente.','warn');return}
  editor.replaceChildren();editor.hidden=false;
  const title=el('h3',kinds[action]||'Movimiento');editor.append(title);
@@ -89,6 +89,9 @@ async function openForm(action,stock=null,original=null){
   locker=selectField('locker','Locker',[['','Seleccionar locker'],['Labelling','Labelling'],['PKG Single Swab','PKG Single Swab']],stock?.locker||'');
   drawer=field('drawer','Número de gaveta','text',stock?.locationDetail||'',true,{maxlength:40});
   form.append(location.wrap,locker.wrap,drawer.wrap);
+  const physical=selectField('storageLocationId','Ubicación física verificada',[['','Sin asociación física'],...storageRows.filter(r=>r.status==='active'||r.id===stock?.storageLocationId).map(r=>[r.id,r.code+' · '+r.area])],stock?.storageLocationId||'',false);
+  form.append(physical.wrap);physical.i.onchange=()=>{const r=storageRows.find(x=>x.id===physical.i.value);if(r){location.i.value='Storage · Módulo '+r.module;drawer.i.value=String(r.slot);toggleLocation()}};
+  form.dataset.storageSelector='true';
   toggleLocation=()=>{const useLocker=location.i.value==='Piso de producción · Locker';locker.wrap.hidden=!useLocker;locker.i.disabled=!useLocker;locker.i.required=useLocker;drawer.wrap.hidden=useLocker;drawer.i.disabled=useLocker;drawer.i.required=!useLocker&&['Storage · Módulo 1','Storage · Módulo 2'].includes(location.i.value)};
   location.i.oninput=toggleLocation;location.i.onchange=toggleLocation;toggleLocation();
  }
@@ -126,7 +129,7 @@ async function openForm(action,stock=null,original=null){
   if(stock)request.recordId=stock.recordId;
   if(qty)request.quantity=qty.i.value;
   if(destination)request.destinationId=destination.i.value;
-  if(part){request.part=part.i.value.trim();if(category.i.value&&category.i.value!==stock?.categoryId)request.categoryId=category.i.value;else if(!category.i.value&&stock?.categoryId)request.categoryId=null;request.description=description.i.value.trim();request.location=location.i.value.trim();request.locker=locker.i.disabled?'':locker.i.value;request.drawer=drawer.i.disabled?'':drawer.i.value.trim()}
+  if(part){request.part=part.i.value.trim();if(category.i.value&&category.i.value!==stock?.categoryId)request.categoryId=category.i.value;else if(!category.i.value&&stock?.categoryId)request.categoryId=null;const physical=form.elements.storageLocationId;if(physical&&physical.value!==(stock?.storageLocationId||''))request.storageLocationId=physical.value||null;request.description=description.i.value.trim();request.location=location.i.value.trim();request.locker=locker.i.disabled?'':locker.i.value;request.drawer=drawer.i.disabled?'':drawer.i.value.trim()}
   if(action==='adjust')request.expected=String(stock.quantity);
   if(action==='edit')request.expectedUpdatedAt=stock.updatedAt||stock.date||null;
   if(action==='reverse')request.reverseOf=original.operation_id;
