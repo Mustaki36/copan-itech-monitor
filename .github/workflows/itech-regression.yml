@@ -1,7 +1,7 @@
 name: i-TECH regression
 on:
   push:
-    branches: ['develop/v0.6.0']
+    branches: ['develop/v0.6.0','develop/storage-locations']
   pull_request:
     branches: [main]
 permissions:
@@ -16,6 +16,8 @@ jobs:
         with:
           node-version: '22'
       - run: node tests/static-check.cjs
+      - run: python -m pip install --quiet cairosvg opencv-python-headless
+      - run: node tests/export-qr.cjs | python tests/decode-qr.py
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -37,5 +39,8 @@ jobs:
         env:
           PGPASSWORD: local-test-only
       - run: bash tests/category-concurrency.sh
+        env:
+          PGPASSWORD: local-test-only
+      - run: psql -h localhost -U postgres -d postgres -f tests/storage-db.sql
         env:
           PGPASSWORD: local-test-only
