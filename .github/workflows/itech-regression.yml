@@ -69,6 +69,7 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser-acceptance.cjs
+      - run: node tests/physical-qa.cjs
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: |
           set -euo pipefail
