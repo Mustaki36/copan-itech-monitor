@@ -55,4 +55,15 @@ jobs:
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser-acceptance.cjs
-      - run: pdftotext qa-report.pdf - | grep -F QA-PDF-001
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: |
+          set -euo pipefail
+          pdftotext qa-report.pdf qa-report.txt
+          cat qa-report.txt
+          grep -F QA-PDF-001 qa-report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-pdf-evidence
+          path: qa-report.*
+          retention-days: 3
