@@ -42,7 +42,7 @@ create function itech_private.qty_v053(text) returns bigint language sql immutab
 create function itech_private.key_v053(jsonb) returns text language sql immutable as $q$select concat_ws('|',$1->>'part',$1->>'location',$1->>'locker',$1->>'locationDetail')$q$;
 insert into public.itech_workspace values('main','{"inventory":[],"replacement":[],"printer":[],"inspection":[]}',0,now(),null);
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
-do $
+do $test$
 declare cat uuid; saved jsonb; ver timestamptz; stock uuid; op uuid:=gen_random_uuid(); req jsonb; r jsonb; item jsonb;
 begin
  select id into cat from public.itech_categories where name='Bearings';
@@ -71,5 +71,5 @@ begin
  raise exception 'Archived category accepted' using errcode='XX000';
  exception when raise_exception then if sqlerrm<>'Categoría activa no encontrada' then raise;end if;end;
  if (select count(*) from itech_private.inventory_movements_v053)<>2 then raise exception 'Rejected movement changed audit';end if;
-end$;
+end$test$;
 rollback;
