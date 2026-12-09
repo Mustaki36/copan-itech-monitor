@@ -1,0 +1,4 @@
+'use strict';
+const crypto=require('node:crypto');
+function createAuth(users,{ttl=900000,now=Date.now}={}){const sessions=new Map();return {login(id,password){const u=users.find(x=>x.id===id);if(typeof password!=='string'||password.length>256)return null;const salt=u?.salt||'qa-dummy';const hash=crypto.scryptSync(password,salt,32);const expected=u?Buffer.from(u.hash,'hex'):Buffer.alloc(32);if(!crypto.timingSafeEqual(hash,expected)||!u)return null;const token=crypto.randomBytes(32).toString('hex');sessions.set(token,{id:u.id,role:u.role,plant:u.plant,expires:now()+ttl});return token},actor(token){const s=sessions.get(token);if(!s||s.expires<=now()){sessions.delete(token);return null}return {id:s.id,role:s.role,plant:s.plant}},logout(token){sessions.delete(token)},authorize(token,plant,roles){const a=this.actor(token);if(!a||a.plant!==plant||!roles.includes(a.role))throw Error('Forbidden');return a}}}
+module.exports={createAuth};
