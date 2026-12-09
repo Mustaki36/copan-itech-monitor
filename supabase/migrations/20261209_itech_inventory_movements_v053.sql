@@ -259,3 +259,80 @@ language sql security invoker set search_path=pg_catalog as $$ select itech_priv
 revoke all on function itech_private.inventory_guard_v053(),itech_private.inventory_apply_v053(uuid,jsonb),itech_private.inventory_history_v053(bigint,integer,bigint,uuid),public.itech_inventory_apply(uuid,jsonb),public.itech_inventory_history(bigint,integer,bigint,uuid) from public,anon,authenticated;
 grant execute on function itech_private.inventory_apply_v053(uuid,jsonb),itech_private.inventory_history_v053(bigint,integer,bigint,uuid),public.itech_inventory_apply(uuid,jsonb),public.itech_inventory_history(bigint,integer,bigint,uuid) to authenticated;
 notify pgrst,'reload schema';
+
+
+-- Transactional acceptance: run in an exception subtransaction, leave no synthetic inventory/ledger rows.
+-- If no active member exists on a fresh installation, authenticated acceptance remains pending.
+do $$
+declare
+ u uuid; a uuid; b uuid; op uuid; transfer_op uuid; repl_op uuid; req jsonb; r jsonb; snap jsonb; before_data jsonb; before_rev bigint; before_ops bigint; before_moves bigint; p text; pr text; failed boolean; stamp text;
+begin
+ select user_id into u from public.itech_members where active order by user_id limit 1;
+ if u is null then raise notice 'QA skipped: no active member'; return; end if;
+ select dataset,revision into before_data,before_rev from public.itech_workspace where id='main';
+ select count(*) into before_ops from itech_private.inventory_operations_v053;
+ select count(*) into before_moves from itech_private.inventory_movements_v053;
+ begin
+  perform set_config('request.jwt.claim.sub',u::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+  if auth.uid() is distinct from u then raise exception 'QA: authenticated context unavailable'; end if;
+  p:='QA-'||gen_random_uuid()::text;op:=gen_random_uuid();
+  req:=jsonb_build_object('action','new','part',p,'location','Storage · Módulo 1','drawer','001','quantity','10','reason','Prueba transaccional');
+  r:=public.itech_inventory_apply(op,req);a:=(r->'balances'->0->>'stockId')::uuid;
+  if (r->'balances'->0->>'after')::int<>10 then raise exception 'QA new'; end if;
+  r:=public.itech_inventory_apply(op,req);
+  if r->>'duplicate'<>'true' or (r->'balances'->0->>'after')::int<>10 then raise exception 'QA idempotency'; end if;
+  failed:=false;begin perform public.itech_inventory_apply(op,req||'{"quantity":"20"}'::jsonb);exception when unique_violation then failed:=true;end;
+  if not failed then raise exception 'QA duplicate UUID with different payload accepted'; end if;
+  failed:=false;begin perform public.itech_inventory_apply(gen_random_uuid(),req||'{"drawer":"1"}'::jsonb);exception when raise_exception then failed:=true;end;
+  if not failed then raise exception 'QA duplicate physical location accepted'; end if;
+  r:=public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','receive','recordId',a,'quantity','5','reason','Compra recibida','reference','QA-PO1'));
+  if (r->'balances'->0->>'after')::int<>15 then raise exception 'QA receive 5'; end if;
+  r:=public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','receive','recordId',a,'quantity','3','reason','Compra recibida','reference','QA-PO2'));
+  if (r->'balances'->0->>'after')::int<>18 then raise exception 'QA cumulative receive'; end if;
+  failed:=false;begin perform public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','receive','recordId',a,'quantity','1','reason','Compra recibida'));exception when raise_exception then failed:=true;end;
+  if not failed then raise exception 'QA purchase without reference accepted'; end if;
+  r:=public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','new','part',p,'location','Storage · Módulo 2','drawer','02','quantity','0','reason','QA destination'));
+  b:=(r->'balances'->0->>'stockId')::uuid;transfer_op:=gen_random_uuid();
+  r:=public.itech_inventory_apply(transfer_op,jsonb_build_object('action','transfer','recordId',a,'destinationId',b,'quantity','4','reason','QA transfer'));
+  if jsonb_array_length(r->'balances')<>2 or (r->'balances'->0->>'after')::int<>14 or (r->'balances'->1->>'after')::int<>4 then raise exception 'QA atomic transfer'; end if;
+  r:=public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','reverse','reverseOf',transfer_op,'reason','QA reverse'));
+  if (r->'balances'->0->>'after')::int<>18 or (r->'balances'->1->>'after')::int<>0 then raise exception 'QA reversal'; end if;
+  failed:=false;begin perform public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','reverse','reverseOf',transfer_op,'reason','QA duplicate reverse'));exception when raise_exception then failed:=true;end;
+  if not failed then raise exception 'QA duplicate reversal accepted'; end if;
+  failed:=false;begin perform public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','withdraw','recordId',a,'quantity','19','reason','QA insufficient'));exception when raise_exception then failed:=true;end;
+  if not failed then raise exception 'QA negative inventory accepted'; end if;
+  failed:=false;begin perform public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','adjust','recordId',a,'quantity','17','expected','10','reason','QA stale count'));exception when raise_exception then failed:=true;end;
+  if not failed then raise exception 'QA stale count accepted'; end if;
+  r:=public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','adjust','recordId',a,'quantity','17','expected','18','reason','QA count'));
+  if (r->'balances'->0->>'after')::int<>17 then raise exception 'QA adjust'; end if;
+  select coalesce(x->>'updatedAt',x->>'date') into stamp from public.itech_workspace w cross join lateral jsonb_array_elements(w.dataset->'inventory') x where x->>'recordId'=b::text;
+  r:=public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','edit','recordId',b,'part',p,'location','Storage · Módulo 2','drawer','03','expectedUpdatedAt',stamp,'reason','QA correction'));
+  if (r->'balances'->0->>'after')::int<>0 or r->'balances'->0->>'drawer'<>'03' then raise exception 'QA metadata correction'; end if;
+  r:=public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','archive','recordId',b,'reason','QA archive'));
+  if not exists(select 1 from public.itech_workspace w cross join lateral jsonb_array_elements(w.dataset->'inventory') x where x->>'recordId'=b::text and x->>'archived'='true') then raise exception 'QA archive'; end if;
+  r:=public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','reactivate','recordId',b,'reason','QA reactivate'));
+  if exists(select 1 from public.itech_workspace w cross join lateral jsonb_array_elements(w.dataset->'inventory') x where x->>'recordId'=b::text and x->>'archived'='true') then raise exception 'QA reactivate'; end if;
+  select x->>'machine' into pr from public.itech_workspace w cross join lateral jsonb_array_elements(w.dataset->'printer') x where btrim(coalesce(x->>'ris',''))<>'' limit 1;
+  if pr is not null then
+   repl_op:=gen_random_uuid();
+   r:=public.itech_inventory_apply(repl_op,jsonb_build_object('action','replacement','recordId',a,'reason','QA replacement','reference','QA-REPL','replacement',jsonb_build_object('equipment',pr,'old','QA-OLD','new','QA-NEW','tech','QA','installedOn',(now() at time zone 'America/Puerto_Rico')::date::text)));
+   if (r->'balances'->0->>'after')::int<>16 or not exists(select 1 from public.itech_workspace w cross join lateral jsonb_array_elements(w.dataset->'replacement') x where x->>'inventoryOperationId'=repl_op::text) then raise exception 'QA replacement atomicity'; end if;
+   r:=public.itech_inventory_apply(gen_random_uuid(),jsonb_build_object('action','reverse','reverseOf',repl_op,'reason','QA verified physical return','reference','QA-RETURN'));
+   if (r->'balances'->0->>'after')::int<>17 or not exists(select 1 from public.itech_workspace w cross join lateral jsonb_array_elements(w.dataset->'replacement') x where x->>'inventoryOperationId'=repl_op::text) then raise exception 'QA return retains replacement'; end if;
+  end if;
+  failed:=false;begin update public.itech_workspace set dataset=jsonb_set(dataset,'{inventory,0,quantity}','"999"'::jsonb),revision=revision+1,updated_by=u where id='main';exception when insufficient_privilege then failed:=true;end;
+  if not failed then raise exception 'QA bypass accepted'; end if;
+  r:=public.itech_inventory_history(null,250,null,a);
+  if jsonb_array_length(r->'rows')<5 or exists(select 1 from jsonb_array_elements(r->'rows') x where x->>'stock_id'<>a::text) then raise exception 'QA history filter'; end if;
+  perform set_config('request.jwt.claim.sub','',true);perform set_config('request.jwt.claims','{}',true);
+  failed:=false;begin perform public.itech_inventory_history(null,100,null,null);exception when insufficient_privilege then failed:=true;end;
+  if not failed then raise exception 'QA anonymous history allowed'; end if;
+  failed:=false;begin perform public.itech_inventory_apply(gen_random_uuid(),req);exception when insufficient_privilege then failed:=true;end;
+  if not failed then raise exception 'QA anonymous write allowed'; end if;
+  raise exception using errcode='P7701',message='QA checks passed; revert all fixture writes';
+ exception when sqlstate 'P7701' then null;
+ end;
+ if not exists(select 1 from public.itech_workspace where id='main' and dataset=before_data and revision=before_rev) or (select count(*) from itech_private.inventory_operations_v053)<>before_ops or (select count(*) from itech_private.inventory_movements_v053)<>before_moves then raise exception 'QA rollback failed';end if;
+ raise notice 'QA PASS: movement operations, duplicate protection, nonnegative balances, stale count, transfers, reversals, linked replacement if PR available, access and rollback';
+end $$;
