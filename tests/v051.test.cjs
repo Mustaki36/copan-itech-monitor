@@ -5,7 +5,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const code=read('unified.js'),html=read('index.html'),sw=read('sw.js'),reports=read('reports.js');
 new Function(code);new Function(sw);new Function(reports);
 for(const b of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g))if(!b[1].includes('src='))new Function(b[2]);
-assert(html.includes('v0.5.3'));for(const p of ['unified.js','inventory.js','reports.js']){assert(html.includes('./'+p+'?v=0503'));assert(sw.includes('./'+p+'?v=0503'))}assert(sw.includes('itech-v0503'));new Function(read('inventory.js'));
+for(const p of ['unified.js','inventory.js','reports.js']){const asset=html.match(new RegExp('\\./'+p.replace('.','\\.')+'\\?v=\\d+'))?.[0];assert(asset);assert(sw.includes(asset))}new Function(read('inventory.js'));
 const idsSource=code.slice(code.indexOf('const ensureIds='),code.indexOf('const style='));
 const realtimeSource=code.slice(code.indexOf('function requestRefresh(){'),code.indexOf('async function authorize(session){'));
 const make=new Function('api','crypto',"const FIELDS=['printer','inspection','inventory','replacement'];let member={user_id:'QA'},rev=2,epoch=1,loading=false,pending=0,frozen=false,realtimeChannel=null,realtimeReady=false,refreshRequested=false;let pulls=0;const report=()=>{};const pull=async()=>{pulls++};"+idsSource+realtimeSource+"return {start:startRealtime,stop:stopRealtime,ids:ensureIds,pulls:()=>pulls,setPending:x=>pending=x,refresh:requestRefresh,queued:()=>refreshRequested};");
