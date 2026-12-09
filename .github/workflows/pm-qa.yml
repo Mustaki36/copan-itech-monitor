@@ -53,6 +53,8 @@ jobs:
       - if: always()
         run: node pm/report-evidence.cjs
       - if: always()
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - if: always()
         run: |
           pdftoppm -f 1 -l 1 -scale-to 1200 -png qa-evidence/orders.pdf qa-evidence/orders
       - if: always()
