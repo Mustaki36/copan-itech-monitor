@@ -1,0 +1,21 @@
+# Matriz CAPA AUD-001 a AUD-014
+09-DIC-2026. Responsables funcionales propuestos, no asignaciones humanas confirmadas. Todos abiertos salvo cierre con evidencia independiente.
+
+| ID | Prioridad | Área | Acción | Criterio de aceptación | Estado |
+|---|---|---|---|---|---|
+| AUD-001 | Alta | Documentación | Manual vigente y README histórico diferenciado | Manual publicado y revisión Drive | Abierto |
+| AUD-002 | Crítica | Seguridad | Autorizar roles PM individuales | Dos cuentas autorizadas y pruebas RLS | Abierto |
+| AUD-003 | Crítica | Tecnología | Validar Realtime real | Dos sesiones independientes con cambios autorizados | Abierto |
+| AUD-004 | Alta | QA | Aislar contextos de descarga | 14 archivos y CI PASS | Abierto |
+| AUD-005 | Media | Calidad | Verificar logo Excel | Inspección visual Excel escritorio | Abierto |
+| AUD-006 | Alta | Producto | Validar RIS–PR–SP | Rechazo de asociaciones inválidas | Abierto |
+| AUD-007 | Alta | Calidad | Validar páginas SOP | Referencia dentro del PDF aprobado | Abierto |
+| AUD-008 | Alta | Tecnología | Paginación servidor | Prueba con más de 1000 registros aislados | Abierto |
+| AUD-009 | Alta | Continuidad | Restauración de respaldo | Restauración aislada y comparación | Abierto |
+| AUD-010 | Alta | QA | Safari iPhone | Evidencia dispositivo físico | Abierto |
+| AUD-011 | Media | Producto | Filtros restantes | Resultados contra datos representativos | Abierto |
+| AUD-012 | Alta | Operaciones | Recurrencia PM | Fechas y prevención duplicados | Abierto |
+| AUD-013 | Alta | Ingeniería | Validar umbrales | Manual fabricante aprobado | Abierto |
+| AUD-014 | Alta | Inventario | Integración PM inventario | Consumo autorizado atómico y trazable | Abierto |
+
+Run 48433020099: seguridad PASS; exportación FAIL tras diez descargas incluso con recarga. No publicar como aceptado. Conservar v0.01 y datos.
