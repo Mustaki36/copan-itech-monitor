@@ -44,4 +44,9 @@ jobs:
         env:
           PGPASSWORD: qa-only
       - run: npx playwright install --with-deps chromium
+      - run: |
+          HASH=$(node -e "process.stdout.write(require('./pm/private-pdf.cjs').digest(require('./pm/synthetic-pdf.cjs').syntheticPdf()))")
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c "UPDATE pm_qa.documents SET sha256='$HASH' WHERE doc_code='QA-SOP' AND revision='01';"
+        env:
+          PGPASSWORD: qa-only
       - run: node pm/qa-api.test.cjs
