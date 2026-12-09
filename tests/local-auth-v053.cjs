@@ -19,4 +19,13 @@ assert((await rpc(a,randomUUID(),{action:'withdraw',recordId:stock,quantity:99,r
 assert((await c.rpc('itech_inventory_history',{p_stock_id:stock})).error);
 const current=ok(await b.from('itech_workspace').select('*').single());assert.equal(current.revision,received.revision);
 console.log('PASS v053 authenticated RPC, duplicate, receipt Realtime, history, outsider and rejected withdrawal');
+const replacementOp=randomUUID();
+const replacement=ok(await rpc(a,replacementOp,{action:'replacement',recordId:stock,reason:'QA replacement',reference:'QA-REPL',replacement:{equipment:'QA-PR-001',old:'QA-OLD',new:'QA-NEW',tech:'QA',installedOn:'2026-12-09'}}));
+assert.equal(Number(replacement.balances[0].after),7);
+const linked=ok(await b.from('itech_workspace').select('*').single());
+const record=linked.dataset.replacement.find(x=>x.inventoryOperationId===replacementOp);assert(record);assert.equal(record.risAtEvent,'QA-RIS-001');assert.equal(record.stockPart,'QA-V053');
+const reverse=ok(await rpc(a,randomUUID(),{action:'reverse',reverseOf:replacementOp,reason:'QA verified return',reference:'QA-RETURN'}));assert.equal(Number(reverse.balances[0].after),8);
+const final=ok(await b.from('itech_workspace').select('*').single());assert(final.dataset.replacement.some(x=>x.recordId===record.recordId));assert.equal(Number(final.dataset.inventory.find(x=>x.recordId===stock).quantity),8);
+assert((await rpc(a,randomUUID(),{action:'reverse',reverseOf:replacementOp,reason:'QA duplicate return'})).error);
+console.log('PASS linked replacement, RIS, stock 8 to 7 to 8, retained record and duplicate reversal rejection');
 }finally{await b.removeChannel(channel);await Promise.all([a,b,c].map(x=>x.auth.signOut()))}})().catch(e=>{console.error(e);process.exitCode=1});
