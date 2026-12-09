@@ -1,7 +1,7 @@
 name: i-TECH regression
 on:
   push:
-    branches: ['develop/v0.6.0']
+    branches: ['develop/v0.6.0','develop/storage-locations']
   pull_request:
     branches: [main]
 permissions:
