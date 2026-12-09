@@ -6,7 +6,7 @@ const root=$('imc-list'), editor=$('imc-editor'), history=$('imc-history'), info
 const api=()=>window.__itechInventoryAPI;
 const ctx=()=>api()?.context()||null;
 const kinds={opening:'Saldo de apertura',receive:'Recepción',withdraw:'Retiro',transfer:'Transferencia',adjust:'Ajuste físico',new:'Nueva ubicación',edit:'Corrección de datos',archive:'Archivado',reactivate:'Reactivado',reverse:'Reversión',replacement:'Retiro por reemplazo'};
-const labelOf=x=>[x.part,x.location,x.locker||x.locationDetail&&'Gaveta '+x.locationDetail].filter(Boolean).join(' · ');
+const labelOf=x=>[x.part,x.category,x.description,x.location,x.locker||x.locationDetail&&'Gaveta '+x.locationDetail].filter(Boolean).join(' · ');
 const isArchived=x=>String(x.archived)==='true';
 const el=(t,txt,cls)=>{const n=document.createElement(t);if(txt!=null)n.textContent=txt;if(cls)n.className=cls;return n};
 function button(text,fn,cls=''){const b=el('button',text,cls);b.type='button';b.onclick=fn;return b}
@@ -40,15 +40,15 @@ function renderInventory(){
   const card=el('article',null,'imc-card'),top=el('div',null,'imc-card-top'),left=el('div'),right=el('div',null,'imc-qty');
   left.append(el('h3',x.part||'SP sin identificar'),el('p',[x.location,x.locker||x.locationDetail&&'Gaveta '+x.locationDetail].filter(Boolean).join(' · '),'imc-muted'));
   right.append(el('strong',String(x.quantity??'—')),el('small',isArchived(x)?'Archivado':'Disponibles'));
-  top.append(left,right);card.append(top);
+  if(x.category||x.description)left.append(el('p',[x.category,x.description].filter(Boolean).join(' · '),'imc-muted'));top.append(left,right);card.append(top);
   const actions=el('div',null,'imc-actions');
   if(isArchived(x))addAction(actions,'Reactivar',()=>openForm('reactivate',x),c);
-  else addAction(actions,'＋ Recibir módulos',()=>openForm('receive',x),c,'imc-primary');
+  else addAction(actions,'＋ Recibir piezas',()=>openForm('receive',x),c,'imc-primary');
   const hist=button('Movimientos',()=>openHistory(x.recordId,x.part));hist.disabled=submitting;actions.append(hist);card.append(actions);
   if(!isArchived(x)){
    const d=el('details'),s=el('summary','Más opciones');d.append(s);
    const sub=el('div',null,'imc-actions imc-more');
-   addAction(sub,'Retirar módulos',()=>openForm('withdraw',x),c);
+   addAction(sub,'Retirar piezas',()=>openForm('withdraw',x),c);
    addAction(sub,'Transferir',()=>openForm('transfer',x),c);
    addAction(sub,'Ajustar conteo',()=>openForm('adjust',x),c);
    addAction(sub,'Corregir datos',()=>openForm('edit',x),c);
@@ -75,17 +75,17 @@ function openForm(action,stock=null,original=null){
  if(stock)editor.append(el('p',labelOf(stock),'imc-muted'));
  if(action==='reverse')editor.append(el('p','Se registrará una operación compensatoria. No se eliminará el movimiento original.'+(original.kind==='replacement'?' Confirma la devolución física; el historial de instalación se conserva.':''),'imc-warning'));
  if(action==='withdraw')editor.append(el('p','Retiro independiente. Si estás registrando un reemplazo, usa Reemplazos y Mantenimiento para descontar una sola vez.','imc-warning'));
- if(action==='edit')editor.append(el('p','Solo para corregir un dato escrito incorrectamente. Para mover módulos físicamente, usa Transferir.','imc-warning'));
- const form=el('form'),summary=el('div',null,'imc-preview');let qty=null,location=null,locker=null,drawer=null,destination=null,part=null,reason=null,ref=null,toggleLocation=null;
+ if(action==='edit')editor.append(el('p','Solo para corregir un dato escrito incorrectamente. Para mover piezas físicamente, usa Transferir.','imc-warning'));
+ const form=el('form'),summary=el('div',null,'imc-preview');let category=null,description=null,qty=null,location=null,locker=null,drawer=null,destination=null,part=null,reason=null,ref=null,toggleLocation=null;
  const needsQty=['receive','withdraw','transfer','adjust','new'].includes(action);
  if(action==='new'||action==='edit'){
-  part=field('part','Número de parte','text',stock?.part||'',true,{maxlength:80});form.append(part.wrap);
-  location=selectField('location','Ubicación del SP',[['','Seleccionar ubicación'],['Storage · Módulo 1','Storage · Módulo 1'],['Storage · Módulo 2','Storage · Módulo 2'],['Piso de producción · Locker','Piso de producción · Locker']],stock?.location||'');
+  part=field('part','Número de parte','text',stock?.part||'',true,{maxlength:80});form.append(part.wrap);category=field('category','Categoría de pieza','text',stock?.category||'',false,{maxlength:80});description=field('description','Descripción de la pieza','text',stock?.description||'',false,{maxlength:200});form.append(category.wrap,description.wrap);
+  location=field('location','Ubicación del SP (existente o nueva)','text',stock?.location||'',true,{maxlength:120,list:'imc-location-options'});const dl=el('datalist');dl.id='imc-location-options';for(const v of new Set(['Storage · Módulo 1','Storage · Módulo 2','Piso de producción · Locker',...c.inventory.map(x=>x.location).filter(Boolean)])){const o=el('option');o.value=v;dl.append(o)}location.wrap.append(dl);
   locker=selectField('locker','Locker',[['','Seleccionar locker'],['Labelling','Labelling'],['PKG Single Swab','PKG Single Swab']],stock?.locker||'');
   drawer=field('drawer','Número de gaveta','text',stock?.locationDetail||'',true,{maxlength:40});
   form.append(location.wrap,locker.wrap,drawer.wrap);
-  toggleLocation=()=>{const useLocker=location.i.value==='Piso de producción · Locker';locker.wrap.hidden=!useLocker;locker.i.disabled=!useLocker;locker.i.required=useLocker;drawer.wrap.hidden=useLocker;drawer.i.disabled=useLocker;drawer.i.required=!useLocker};
-  location.i.onchange=toggleLocation;toggleLocation();
+  toggleLocation=()=>{const useLocker=location.i.value==='Piso de producción · Locker';locker.wrap.hidden=!useLocker;locker.i.disabled=!useLocker;locker.i.required=useLocker;drawer.wrap.hidden=useLocker;drawer.i.disabled=useLocker;drawer.i.required=!useLocker&&['Storage · Módulo 1','Storage · Módulo 2'].includes(location.i.value)};
+  location.i.oninput=toggleLocation;location.i.onchange=toggleLocation;toggleLocation();
  }
  if(action==='transfer'){
   const matches=c.inventory.filter(y=>y.recordId!==stock.recordId&&!isArchived(y)&&String(y.part).trim().toUpperCase()===String(stock.part).trim().toUpperCase());
@@ -94,7 +94,7 @@ function openForm(action,stock=null,original=null){
   if(!matches.length)form.append(el('p','Registra primero otra ubicación del mismo SP.','imc-warning'));
  }
  if(needsQty){
-  qty=field('quantity',action==='adjust'?'Cantidad contada físicamente':action==='new'?'Existencia inicial':'Cantidad de módulos','number',action==='adjust'?stock.quantity:action==='new'?'0':'1',true,{min:['new','adjust'].includes(action)?0:1,max:2147483647,step:1,inputmode:'numeric'});
+  qty=field('quantity',action==='adjust'?'Cantidad contada físicamente':action==='new'?'Existencia inicial':'Cantidad de piezas','number',action==='adjust'?stock.quantity:action==='new'?'0':'1',true,{min:['new','adjust'].includes(action)?0:1,max:2147483647,step:1,inputmode:'numeric'});
   form.append(qty.wrap);
  }
  if(action==='receive'){reason=selectField('reason','Motivo',[['Compra recibida','Compra recibida'],['Devolución al almacén','Devolución al almacén'],['Otra entrada autorizada','Otra entrada autorizada']],'Compra recibida');}
@@ -121,7 +121,7 @@ function openForm(action,stock=null,original=null){
   if(stock)request.recordId=stock.recordId;
   if(qty)request.quantity=qty.i.value;
   if(destination)request.destinationId=destination.i.value;
-  if(part){request.part=part.i.value.trim();request.location=location.i.value;request.locker=locker.i.disabled?'':locker.i.value;request.drawer=drawer.i.disabled?'':drawer.i.value.trim()}
+  if(part){request.part=part.i.value.trim();request.category=category.i.value.trim();request.description=description.i.value.trim();request.location=location.i.value.trim();request.locker=locker.i.disabled?'':locker.i.value;request.drawer=drawer.i.disabled?'':drawer.i.value.trim()}
   if(action==='adjust')request.expected=String(stock.quantity);
   if(action==='edit')request.expectedUpdatedAt=stock.updatedAt||stock.date||null;
   if(action==='reverse')request.reverseOf=original.operation_id;
