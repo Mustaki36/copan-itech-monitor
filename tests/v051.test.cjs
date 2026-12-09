@@ -5,7 +5,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const code=read('unified.js'),html=read('index.html'),sw=read('sw.js'),reports=read('reports.js');
 new Function(code);new Function(sw);new Function(reports);
 for(const b of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g))if(!b[1].includes('src='))new Function(b[2]);
-assert(html.includes('v0.5.1'));assert(html.includes('./reports.js?v=0501'));assert(sw.includes('./reports.js?v=0501'));assert(sw.includes('itech-v0501'));
+assert(html.includes('v0.5.2'));assert(html.includes('./unified.js?v=0502'));assert(sw.includes('./unified.js?v=0502'));assert(html.includes('./reports.js?v=0501'));assert(sw.includes('./reports.js?v=0501'));assert(sw.includes('itech-v0502'));
 const idsSource=code.slice(code.indexOf('const ensureIds='),code.indexOf('const style='));
 const realtimeSource=code.slice(code.indexOf('function requestRefresh(){'),code.indexOf('async function authorize(session){'));
 const make=new Function('api','crypto',"const FIELDS=['printer','inspection','inventory','replacement'];let member={user_id:'QA'},rev=2,epoch=1,loading=false,pending=0,frozen=false,realtimeChannel=null,realtimeReady=false,refreshRequested=false;let pulls=0;const report=()=>{};const pull=async()=>{pulls++};"+idsSource+realtimeSource+"return {start:startRealtime,stop:stopRealtime,ids:ensureIds,pulls:()=>pulls,setPending:x=>pending=x,refresh:requestRefresh,queued:()=>refreshRequested};");
@@ -24,3 +24,8 @@ assert(sheetXml(model.sections[0],model).includes('=1+1'));assert(!sheetXml(mode
 let pos=0,count=0;while(view.getUint32(pos,true)===0x04034b50){const size=view.getUint32(pos+18,true),nl=view.getUint16(pos+26,true),start=pos+30+nl;assert.equal(crc32(bytes.slice(start,start+size)),view.getUint32(pos+14,true));pos=start+size;count++}assert.equal(count,9);
 const single=buildReport(fixture,'inventory');assert.equal(single.sections.length,1);assert.equal(single.sections[0].rows[0][1],3);
 console.log('PASS: syntax, version, two simulated clients, deferred refresh, stable IDs, Excel ZIP/CRC, numeric cells, formula safety and report selection.');
+
+const compact=new Function(code.slice(code.indexOf('function compactState('),code.indexOf('function report(message,mode)'))+'return compactState;')();
+const options={authorized:true,revision:2,pending:0,frozen:false,realtime:false,online:true,mode:'',warning:false};
+for(const [patch,state,label] of [[{},'online','Consulta periódica'],[{realtime:true},'online','Realtime'],[{pending:2},'wait','Guardando'],[{frozen:true},'error','Revisar'],[{online:false},'error','Sin conexión'],[{warning:true},'wait','respaldos'],[{authorized:false,revision:null},'neutral','Sin sesión'],[{mode:'error'},'error','Revisar']]){const actual=compact({...options,...patch});assert.equal(actual.state,state);assert(actual.label.includes(label));}
+console.log('PASS: 8 compact toolbar states.');
