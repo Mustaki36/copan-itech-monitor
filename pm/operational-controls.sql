@@ -1,0 +1,18 @@
+create table public.pm_checklist(plan_id uuid references public.pm_plans,id uuid default gen_random_uuid(),description text not null check(length(trim(description))>0),primary key(plan_id,id));
+create table public.pm_plan_sop(plan_id uuid primary key references public.pm_plans,code text,revision text,foreign key(code,revision) references public.pm_documents);
+create table public.pm_results(order_id uuid references public.pm_orders,task_id uuid,result text not null check(result in ('PASS','FAIL')),evidence text not null check(length(trim(evidence))>0),actor uuid not null default auth.uid(),at timestamptz default now(),primary key(order_id,task_id));
+do $$ declare t text;begin foreach t in array array['pm_checklist','pm_plan_sop','pm_results'] loop execute format('alter table public.%I enable row level security',t);execute format('revoke all on public.%I from anon,authenticated',t);execute format('grant select on public.%I to authenticated',t);execute format('create policy pm_read on public.%I for select to authenticated using(exists(select 1 from public.pm_members m join public.itech_members i using(user_id) where m.user_id=(select auth.uid()) and m.active and i.active))',t);end loop;end $$;
+create schema if not exists pm_internal;
+revoke all on schema pm_internal from public;
+create function pm_internal.has_role(r text) returns boolean language sql stable security invoker set search_path='' as $$ select exists(select 1 from public.pm_members m join public.itech_members i using(user_id) where m.user_id=auth.uid() and m.active and i.active and m.role=r) $$;
+grant usage on schema pm_internal to authenticated;
+grant execute on function pm_internal.has_role(text) to authenticated;
+grant insert on public.pm_assets,public.pm_components,public.pm_plans,public.pm_checklist,public.pm_plan_sop to authenticated;
+create policy pm_asset_insert on public.pm_assets for insert to authenticated with check(pm_internal.has_role('planner'));
+create policy pm_component_insert on public.pm_components for insert to authenticated with check(pm_internal.has_role('planner'));
+create policy pm_plan_insert on public.pm_plans for insert to authenticated with check(pm_internal.has_role('planner') and creator=auth.uid() and status='draft' and approver is null);
+create policy pm_task_insert on public.pm_checklist for insert to authenticated with check(pm_internal.has_role('planner') and exists(select 1 from public.pm_plans p where p.id=plan_id and p.status='draft' and p.creator=auth.uid()));
+create policy pm_sop_insert on public.pm_plan_sop for insert to authenticated with check(pm_internal.has_role('planner') and exists(select 1 from public.pm_plans p where p.id=plan_id and p.status='draft' and p.creator=auth.uid()) and exists(select 1 from public.pm_documents d where d.code=pm_plan_sop.code and d.revision=pm_plan_sop.revision and d.status='approved'));
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('pm-private','pm-private',false,5242880,array['application/pdf']) on conflict(id) do nothing;
+create policy pm_pdf_read on storage.objects for select to authenticated using(bucket_id='pm-private' and exists(select 1 from public.pm_members m join public.itech_members i using(user_id) where m.user_id=auth.uid() and m.active and i.active) and exists(select 1 from public.pm_documents d where d.object_path=name and d.status='approved'));
+alter publication supabase_realtime add table public.pm_assets,public.pm_components,public.pm_plans,public.pm_orders,public.pm_checklist,public.pm_results;
