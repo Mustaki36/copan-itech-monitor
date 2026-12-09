@@ -1,0 +1,29 @@
+name: Pages acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify public deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://mustaki36.github.io/copan-itech-monitor
+          for attempt in {1..12}; do
+            if curl -fsSL --max-time 15 "$base/?v=0606" -o index.html && grep -q 'storage.js?v=0606' index.html && curl -fsSL --max-time 15 "$base/sw.js?v=0606" -o sw.js && grep -q 'itech-v0606-dev' sw.js; then
+              curl -fsSL "$base/storage.js?v=0606" -o storage.js
+              curl -fsSL "$base/qr-local.js?v=0605" -o qr-local.js
+              grep -q 'storage-detail' storage.js
+              grep -q 'StorageQR' qr-local.js
+              echo "PASS public HTML, cache and Storage assets"
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1
