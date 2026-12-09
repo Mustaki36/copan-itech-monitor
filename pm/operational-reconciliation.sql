@@ -1,0 +1,6 @@
+create function pm_internal.reconcile_documents() returns table(documents bigint,objects bigint,missing bigint,orphaned bigint) language plpgsql security definer set search_path='' as $$ begin if not (pm_internal.has_role('supervisor') or pm_internal.has_role('auditor')) then raise exception 'Unauthorized' using errcode='42501';end if;return query select (select count(*) from public.pm_documents),(select count(*) from storage.objects where bucket_id='pm-private'),(select count(*) from public.pm_documents d where not exists(select 1 from storage.objects o where o.bucket_id='pm-private' and o.name=d.object_path)),(select count(*) from storage.objects o where o.bucket_id='pm-private' and not exists(select 1 from public.pm_documents d where d.object_path=o.name));end $$;
+revoke all on function pm_internal.reconcile_documents() from public,anon;
+grant execute on function pm_internal.reconcile_documents() to authenticated;
+create function public.pm_reconcile_documents() returns table(documents bigint,objects bigint,missing bigint,orphaned bigint) language sql security invoker set search_path='' as $$ select * from pm_internal.reconcile_documents() $$;
+revoke all on function public.pm_reconcile_documents() from public,anon;
+grant execute on function public.pm_reconcile_documents() to authenticated;
