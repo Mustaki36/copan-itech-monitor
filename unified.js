@@ -1,7 +1,7 @@
 /* COPAN i-TECH MONITOR v0.4.45-dev | unified shared workspace */
 (function(){
 'use strict';
-const URL='https://ibfumrtndydhosceiakx.supabase.co',KEY='sb_publishable_Vf8gNc33xN6010FIPg-z2g_e_AdJAEp';
+const PROJECT_URL='https://ibfumrtndydhosceiakx.supabase.co',KEY='sb_publishable_Vf8gNc33xN6010FIPg-z2g_e_AdJAEp';
 const FIELDS=['printer','inspection','inventory','replacement'];
 const $=id=>document.getElementById(id);
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -97,7 +97,7 @@ syncBtn.onclick=()=>{
 $('itech-download').onclick=()=>{const d=localStorage.getItem('itech-shared-pending-v1');if(d)exportFile(JSON.parse(d),'ITM-CAMBIOS-PENDIENTES.json')};
 $('itech-reload').onclick=async()=>{
  if(!confirm('Los cambios no sincronizados seguirán respaldados localmente. ¿Recargar desde el servidor?'))return;
- try{await pull(true);frozen=false;document.body.classList.remove('itech-frozen');buttons.hidden=true;report('Última revisión del servidor cargada. Mantén el respaldo local si necesitas recuperar ediciones.','wait')}catch(e){report(e.message,'error')}
+ try{await pull(true);pending=0;frozen=false;document.body.classList.remove('itech-frozen');buttons.hidden=true;report('Última revisión del servidor cargada. Mantén el respaldo local si necesitas recuperar ediciones.','wait')}catch(e){report(e.message,'error')}
 };
 $('itech-login').onsubmit=async e=>{
  e.preventDefault();if(!api)return info('Supabase todavía no está disponible');
@@ -123,7 +123,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&member&&!
 (async()=>{
  try{
  const lib=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
- api=lib.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ api=lib.createClient(PROJECT_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  api.auth.onAuthStateChange((ev,s)=>{
   if(ev==='PASSWORD_RECOVERY'&&s){recovery=true;document.body.classList.add('itech-locked');auth.hidden=false;$('itech-login').hidden=true;$('itech-register').hidden=true;$('itech-reset').hidden=false;info('Introduce la nueva contraseña.')}
   if(ev==='SIGNED_OUT'&&!recovery){member=null;document.body.classList.add('itech-locked');auth.hidden=false;}
