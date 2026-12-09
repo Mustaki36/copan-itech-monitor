@@ -43,7 +43,7 @@ create function itech_private.key_v053(jsonb) returns text language sql immutabl
 insert into public.itech_workspace values('main','{"inventory":[],"replacement":[],"printer":[],"inspection":[]}',0,now(),null);
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
 do $
-declare cat uuid; stock uuid; op uuid:=gen_random_uuid(); req jsonb; r jsonb; item jsonb;
+declare cat uuid; saved jsonb; ver timestamptz; stock uuid; op uuid:=gen_random_uuid(); req jsonb; r jsonb; item jsonb;
 begin
  select id into cat from public.itech_categories where name='Bearings';
  req:=jsonb_build_object('action','new','part','TEST-001','location','Test shelf','quantity',5,'reason','Test opening','categoryId',cat);
@@ -55,5 +55,21 @@ begin
  select dataset->'inventory'->0 into item from public.itech_workspace where id='main';
  if item->>'categoryId' is distinct from cat::text or item->>'quantity' is distinct from '3' or jsonb_array_length(item->'history')<>2 then raise exception 'Stock integrity failed: %',item;end if;
  if (select count(*) from itech_private.inventory_movements_v053)<>2 then raise exception 'Movement audit mismatch';end if;
+ saved:=item;
+ select updated_at into ver from public.itech_categories where id=cat;
+ perform public.itech_category_mutate(cat,ver,'edit',jsonb_build_object('name','Renamed Bearings','parent_id',(select parent_id from public.itech_categories where id=cat)));
+ begin
+ perform public.itech_category_mutate(cat,ver,'archive','{}');
+ raise exception 'Stale version accepted' using errcode='XX000';
+ exception when serialization_failure then null;end;
+ select updated_at into ver from public.itech_categories where id=cat;
+ perform public.itech_category_mutate(cat,ver,'archive','{}');
+ select dataset->'inventory'->0 into item from public.itech_workspace where id='main';
+ if item is distinct from saved then raise exception 'Category mutation changed stock or history';end if;
+ begin
+ perform itech_private.inventory_apply_v053(gen_random_uuid(),req||jsonb_build_object('part','TEST-002'));
+ raise exception 'Archived category accepted' using errcode='XX000';
+ exception when raise_exception then if sqlerrm<>'Categoría activa no encontrada' then raise;end if;end;
+ if (select count(*) from itech_private.inventory_movements_v053)<>2 then raise exception 'Rejected movement changed audit';end if;
 end$;
 rollback;
