@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node pm/domain.test.cjs && node pm/hierarchy.test.cjs && node pm/pr-maintenance.test.cjs
+      - run: node pm/domain.test.cjs && node pm/hierarchy.test.cjs && node pm/pr-maintenance.test.cjs && node pm/planner.test.cjs
       - run: node --check pm/browser-engine.js
       - run: npm install --no-save --package-lock=false playwright@1.51.1
       - run: npx playwright install --with-deps chromium
