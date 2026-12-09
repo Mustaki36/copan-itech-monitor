@@ -1,0 +1,24 @@
+-- Isolated PostgreSQL QA only. Do not deploy to production.
+CREATE SCHEMA pm_qa;
+CREATE ROLE pm_client NOLOGIN;
+CREATE TABLE pm_qa.members(actor name PRIMARY KEY, plant text NOT NULL, role text NOT NULL CHECK(role IN ('PLANNER','SUPERVISOR','TECH','AUDITOR')));
+CREATE TABLE pm_qa.modules(plant text NOT NULL, ris text NOT NULL, pr text NOT NULL CHECK(pr ~ '^PR-[0-9]+$'), PRIMARY KEY(plant,ris,pr));
+CREATE TABLE pm_qa.plans(plant text NOT NULL, ris text NOT NULL, pr text NOT NULL, code text NOT NULL, revision integer NOT NULL CHECK(revision>0), status text NOT NULL DEFAULT 'DRAFT' CHECK(status IN ('DRAFT','APPROVED')), creator name NOT NULL DEFAULT session_user, approver name, PRIMARY KEY(plant,ris,pr,code,revision), FOREIGN KEY(plant,ris,pr) REFERENCES pm_qa.modules, CHECK((status='DRAFT' AND approver IS NULL) OR (status='APPROVED' AND approver IS NOT NULL AND approver<>creator)));
+CREATE TABLE pm_qa.audit(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, plant text NOT NULL, actor name NOT NULL, at timestamptz NOT NULL DEFAULT clock_timestamp(), action text NOT NULL, before_row jsonb, after_row jsonb);
+CREATE FUNCTION pm_qa.allowed(p text, roles text[]) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pm_qa AS $$ SELECT EXISTS(SELECT 1 FROM pm_qa.members WHERE actor=session_user AND plant=p AND role=ANY(roles)) $$;
+REVOKE ALL ON FUNCTION pm_qa.allowed(text,text[]) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pm_qa.allowed(text,text[]) TO pm_client;
+CREATE FUNCTION pm_qa.log_plan() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pm_qa AS $$ BEGIN INSERT INTO pm_qa.audit(plant,actor,action,before_row,after_row) VALUES(NEW.plant,session_user,TG_OP,CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD) END,to_jsonb(NEW)); RETURN NEW; END $$;
+CREATE TRIGGER plan_audit AFTER INSERT OR UPDATE ON pm_qa.plans FOR EACH ROW EXECUTE FUNCTION pm_qa.log_plan();
+ALTER TABLE pm_qa.modules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pm_qa.plans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pm_qa.audit ENABLE ROW LEVEL SECURITY;
+CREATE POLICY modules_read ON pm_qa.modules FOR SELECT TO pm_client USING(pm_qa.allowed(plant,ARRAY['PLANNER','SUPERVISOR','TECH','AUDITOR']));
+CREATE POLICY plans_read ON pm_qa.plans FOR SELECT TO pm_client USING(pm_qa.allowed(plant,ARRAY['PLANNER','SUPERVISOR','TECH','AUDITOR']));
+CREATE POLICY plans_insert ON pm_qa.plans FOR INSERT TO pm_client WITH CHECK(pm_qa.allowed(plant,ARRAY['PLANNER']) AND creator=session_user AND status='DRAFT' AND approver IS NULL);
+CREATE POLICY plans_approve ON pm_qa.plans FOR UPDATE TO pm_client USING(pm_qa.allowed(plant,ARRAY['SUPERVISOR']) AND status='DRAFT' AND creator<>session_user) WITH CHECK(pm_qa.allowed(plant,ARRAY['SUPERVISOR']) AND status='APPROVED' AND approver=session_user);
+CREATE POLICY audit_read ON pm_qa.audit FOR SELECT TO pm_client USING(pm_qa.allowed(plant,ARRAY['SUPERVISOR','AUDITOR']));
+GRANT USAGE ON SCHEMA pm_qa TO pm_client;
+GRANT SELECT ON pm_qa.modules,pm_qa.plans,pm_qa.audit TO pm_client;
+GRANT INSERT(plant,ris,pr,code,revision) ON pm_qa.plans TO pm_client;
+GRANT UPDATE(status,approver) ON pm_qa.plans TO pm_client;
