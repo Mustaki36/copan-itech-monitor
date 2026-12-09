@@ -9,8 +9,9 @@ const valid=x=>x&&FIELDS.every(k=>Array.isArray(x[k]));
 let api=null,member=null,rev=null,queue=Promise.resolve(),pending=0,frozen=false,loading=false,source=null,recovery=false,epoch=0;
 const activeJournal=new Set();
 let realtimeChannel=null,realtimeReady=false,refreshRequested=false,movementBusy=false;
-const movementKey=owner=>'itech-movement-pending-v053:'+owner;
-function movementJournal(owner){const raw=localStorage.getItem(movementKey(owner));if(raw===null)return null;const item=JSON.parse(raw);if(!item||typeof item.operationId!=='string'||!item.request||typeof item.request!=='object')throw Error('Respaldo de movimiento ilegible; requiere recuperación');return item}
+const movementPrefix=owner=>'itech-movement-pending-v053:'+owner+':';
+const movementKey=(owner,id)=>movementPrefix(owner)+id;
+function movementJournal(owner){const prefix=movementPrefix(owner),items=[];for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(!key||!key.startsWith(prefix))continue;const raw=localStorage.getItem(key);if(raw===null)continue;const item=JSON.parse(raw);if(!item||typeof item.operationId!=='string'||key!==movementKey(owner,item.operationId)||!item.request||typeof item.request!=='object')throw Error('Respaldo de movimiento ilegible; requiere recuperación');items.push(item)}return items.sort((a,b)=>String(a.at).localeCompare(String(b.at)))[0]||null}
 function hasMovementJournal(){if(!member)return false;try{return !!movementJournal(member.user_id)}catch{return true}}
 const ensureIds=x=>{for(const k of FIELDS){const seen=new Set();for(const item of x[k]){if(!item||typeof item!=='object'||Array.isArray(item))throw Error('Registro inválido');if(!item.recordId)item.recordId=crypto.randomUUID();if(seen.has(item.recordId))throw Error('Identificador de registro duplicado');seen.add(item.recordId)}}return x};
 const style=document.createElement('style');
@@ -129,7 +130,7 @@ function inventoryContext(){
 async function applyInventory(request=null,operationId=null){
  if(!member||!source||frozen||movementBusy||pending)throw Error('Espera la sincronización o recarga la revisión confirmada');
  if(navigator.onLine===false)throw Error('Sin conexión; no se envió ningún movimiento');
- const owner=member.user_id,sessionEpoch=epoch,key=movementKey(owner);
+ const owner=member.user_id,sessionEpoch=epoch;
  const saved=movementJournal(owner);
  if(saved){
   if(request!==null&&operationId!==saved.operationId)throw Error('Recupera primero el movimiento pendiente');
@@ -138,10 +139,12 @@ async function applyInventory(request=null,operationId=null){
  }else{
   if(!request||typeof request.action!=='string')throw Error('No hay movimiento pendiente');
   operationId=operationId||crypto.randomUUID();
-  const raw=JSON.stringify({operationId,request});
+  const key=movementKey(owner,operationId),raw=JSON.stringify({operationId,request,at:new Date().toISOString()});
+  if(localStorage.getItem(key)!==null)throw Error('Operación ya registrada localmente');
   localStorage.setItem(key,raw);
   if(localStorage.getItem(key)!==raw)throw Error('No se pudo verificar el respaldo; no se envió el movimiento');
  }
+ const key=movementKey(owner,operationId);
  movementBusy=true;pending++;report('Registrando movimiento de inventario…','wait');window.__itechInventoryRefresh?.();
  let confirmed=null,refreshFailed=false,uncertain=false;
  try{
@@ -177,7 +180,7 @@ async function applyInventory(request=null,operationId=null){
    if(confirmed)report(refreshFailed?'Movimiento confirmado; recarga la revisión del servidor.':'Movimiento confirmado · revisión '+confirmed.revision,refreshFailed?'error':'');
    else report(uncertain?'Resultado del movimiento incierto; recupera desde Inventario.':'Movimiento no completado.',uncertain?'error':'wait');
    window.__itechInventoryRefresh?.();if(!frozen)requestRefresh();
-  }else movementBusy=false;
+  }
  }
 }
 async function inventoryHistory({before=null,limit=100,maxRevision=null,stockId=null}={}){
