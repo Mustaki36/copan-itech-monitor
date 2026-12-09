@@ -34,4 +34,26 @@ do $$begin
  if (select count(*) from public.itech_categories)<>0 then raise exception 'RLS leak';end if;
  begin perform public.itech_category_mutate(null,null,'create','{"name":"Forbidden"}');raise exception 'Unauthorized write accepted';exception when insufficient_privilege then null;end;
 end$$;
+reset role;
+create table public.itech_workspace(id text primary key,dataset jsonb,revision bigint,updated_at timestamptz,updated_by uuid);
+create table itech_private.inventory_operations_v053(operation_id uuid primary key,actor uuid,action text,request jsonb,result jsonb,target_revision bigint,dataset_hash text,transaction_id text,reverse_of uuid);
+create table itech_private.inventory_movements_v053(operation_id uuid,line_no int,stock_id uuid,kind text,part text,location text,locker text,drawer text,before_qty bigint,delta bigint,after_qty bigint,actor uuid,actor_name text,reason text,reference text,revision bigint,occurred_at timestamptz,related_stock_id uuid);
+create function itech_private.qty_v053(text) returns bigint language sql immutable as $select $1::bigint$;
+create function itech_private.key_v053(jsonb) returns text language sql immutable as $select concat_ws('|',$1->>'part',$1->>'location',$1->>'locker',$1->>'locationDetail')$;
+insert into public.itech_workspace values('main','{"inventory":[],"replacement":[],"printer":[],"inspection":[]}',0,now(),null);
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
+do $
+declare cat uuid; stock uuid; op uuid:=gen_random_uuid(); req jsonb; r jsonb; item jsonb;
+begin
+ select id into cat from public.itech_categories where name='Bearings';
+ req:=jsonb_build_object('action','new','part','TEST-001','location','Test shelf','quantity',5,'reason','Test opening','categoryId',cat);
+ r:=itech_private.inventory_apply_v053(op,req);
+ stock:=(r->'balances'->0->>'stockId')::uuid;
+ r:=itech_private.inventory_apply_v053(op,req);
+ if not (r->>'duplicate')::boolean then raise exception 'Idempotency failed';end if;
+ perform itech_private.inventory_apply_v053(gen_random_uuid(),jsonb_build_object('action','withdraw','recordId',stock,'quantity',2,'reason','Test withdrawal'));
+ select dataset->'inventory'->0 into item from public.itech_workspace where id='main';
+ if item->>'categoryId' is distinct from cat::text or item->>'quantity' is distinct from '3' or jsonb_array_length(item->'history')<>2 then raise exception 'Stock integrity failed: %',item;end if;
+ if (select count(*) from itech_private.inventory_movements_v053)<>2 then raise exception 'Movement audit mismatch';end if;
+end$;
 rollback;
