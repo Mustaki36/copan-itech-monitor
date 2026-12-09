@@ -33,7 +33,7 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
-      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f pm/sql/001_isolated.sql -f pm/sql/security.test.sql -f pm/sql/002_orders.sql -f pm/sql/orders.test.sql -f pm/sql/003_checklists.sql -f pm/sql/checklists.test.sql -f pm/sql/004_documents.sql -f pm/sql/005_document_controls.sql -f pm/sql/documents.test.sql -f pm/sql/006_document_admin.sql -f pm/sql/007_refs.sql
+      - run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f pm/sql/001_isolated.sql -f pm/sql/security.test.sql -f pm/sql/002_orders.sql -f pm/sql/orders.test.sql -f pm/sql/003_checklists.sql -f pm/sql/checklists.test.sql -f pm/sql/004_documents.sql -f pm/sql/005_document_controls.sql -f pm/sql/documents.test.sql -f pm/sql/006_document_admin.sql -f pm/sql/007_refs.sql -f pm/sql/008_closure.sql
         env:
           PGPASSWORD: qa-only
       - uses: actions/setup-node@v4
