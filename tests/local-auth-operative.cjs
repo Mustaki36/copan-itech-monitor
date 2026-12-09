@@ -1,0 +1,13 @@
+const {createClient}=require('@supabase/supabase-js');const assert=require('node:assert/strict');
+const url=process.env.API_URL;assert.equal(new URL(url).hostname,'127.0.0.1');
+const make=()=>createClient(url,process.env.ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+const ok=r=>{if(r.error)throw r.error;return r.data};
+(async()=>{const a=make(),b=make();for(const [i,c] of [a,b].entries())ok(await c.auth.signInWithPassword({email:'qa'+i+'@example.test',password:'Local-QA-only-2026!'}));
+const before=ok(await a.from('itech_workspace').select('*').single());const id=before.dataset.inventory[0].recordId;assert(id);let resolveEvent;const event=new Promise(r=>resolveEvent=r);
+const channel=b.channel('qa-operative').on('postgres_changes',{event:'UPDATE',schema:'public',table:'itech_workspace'},p=>resolveEvent(p.new));
+try{await new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('subscribe timeout')),20000);channel.subscribe(s=>{if(s==='SUBSCRIBED'){clearTimeout(t);resolve()}else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'){clearTimeout(t);reject(Error(s))}})});
+const dataset=structuredClone(before.dataset);dataset.inventory[0].quantity='8';delete dataset.inventory[0].recordId;
+const after=ok(await a.from('itech_workspace').update({dataset,revision:before.revision+1}).eq('id','main').eq('revision',before.revision).select().single());assert.equal(after.dataset.inventory[0].recordId,id);
+let t;const received=await Promise.race([event,new Promise((_,reject)=>{t=setTimeout(()=>reject(Error('event timeout')),20000)})]).finally(()=>clearTimeout(t));assert.equal(received.revision,after.revision);assert.equal(received.dataset.inventory[0].quantity,'8');assert.equal(received.dataset.inventory[0].recordId,id);
+console.log('PASS actual v051 migration, stable legacy ID, revision and authenticated Realtime');
+}finally{await b.removeChannel(channel);await Promise.all([a,b].map(c=>c.auth.signOut()))}})().catch(e=>{console.error(e);process.exitCode=1});
