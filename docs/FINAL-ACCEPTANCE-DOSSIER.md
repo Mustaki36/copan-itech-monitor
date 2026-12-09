@@ -16,3 +16,12 @@ Status: OPEN — not final release certification.
 
 ## Approval record
 Reviewer: pending. Date: pending. Physical evidence: pending. Disposition: OPEN.
+
+## Evidence reconciliation — 2026-12-09
+Existing CI logs reviewed without rerunning tests or changing production data.
+- Deployment #129: https://github.com/Mustaki36/copan-itech-monitor/actions/runs/48394274313 (success, ab84f214).
+- Pages #39: https://github.com/Mustaki36/copan-itech-monitor/actions/runs/48394267857 (public HTML, cache 0609, inventory controls and Storage assets PASS).
+- Regression #80: https://github.com/Mustaki36/copan-itech-monitor/actions/runs/48394268014 (static, browser, database success; synthetic inventory, mobile overflow, rendered PDF and text extraction PASS). PDF artifact: https://github.com/Mustaki36/copan-itech-monitor/actions/runs/48394268014/artifacts/16330327060
+- Local Auth Realtime #17: https://github.com/Mustaki36/copan-itech-monitor/actions/runs/48394221863 (697120ec): two independent users, outsider RLS, committed Realtime event and readback, v051 migration, v053 authenticated RPC and linked replacement/reversal stock 8→7→8 PASS. Supersedes earlier CI-pending note.
+- Excel-specific output not independently inspected in this reconciliation. Physical acceptance and independent signoff remain OPEN. Direct public browser fetch unavailable in this session; public CI evidence is not a physical-device test.
+- Maintenance advisory: CI warns of deprecated Node.js 20 action runtimes; plan compatible action upgrades separately.
