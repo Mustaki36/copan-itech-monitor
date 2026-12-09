@@ -1,4 +1,4 @@
-/* COPAN i-TECH MONITOR v0.4.45-dev | unified shared workspace */
+/* COPAN i-TECH MONITOR v0.5.1 | unified shared workspace */
 (function(){
 'use strict';
 const PROJECT_URL='https://ibfumrtndydhosceiakx.supabase.co',KEY='sb_publishable_Vf8gNc33xN6010FIPg-z2g_e_AdJAEp';
@@ -6,7 +6,10 @@ const FIELDS=['printer','inspection','inventory','replacement'];
 const $=id=>document.getElementById(id);
 const clone=x=>JSON.parse(JSON.stringify(x));
 const valid=x=>x&&FIELDS.every(k=>Array.isArray(x[k]));
-let api=null,member=null,rev=null,queue=Promise.resolve(),pending=0,frozen=false,loading=false,source=null,recovery=false;
+let api=null,member=null,rev=null,queue=Promise.resolve(),pending=0,frozen=false,loading=false,source=null,recovery=false,epoch=0;
+const activeJournal=new Set();
+let realtimeChannel=null,realtimeReady=false,refreshRequested=false;
+const ensureIds=x=>{for(const k of FIELDS){const seen=new Set();for(const item of x[k]){if(!item||typeof item!=='object'||Array.isArray(item))throw Error('Registro inválido');if(!item.recordId)item.recordId=crypto.randomUUID();if(seen.has(item.recordId))throw Error('Identificador de registro duplicado');seen.add(item.recordId)}}return x};
 const style=document.createElement('style');
 style.textContent='.itech-locked main>:not(#itech-auth){display:none!important}#itech-auth[hidden],#itech-import[hidden],#itech-actions[hidden]{display:none!important}#itech-auth input{width:100%;background:#fff;color:#15273c;border-radius:8px;padding:14px;margin:7px 0 15px}#itech-auth label{display:block}#itech-auth button,#itech-actions button{min-height:44px;margin:7px}#itech-auth summary{cursor:pointer;color:#9dd2ff;padding:12px;font-weight:bold}#itech-auth{max-width:800px;margin:15px auto}#itech-status{font-size:14px;color:#9ee4ae;line-height:1.5}#itech-status.error{color:#ffb1b1}#itech-status.wait{color:#ffe0a0}#itech-import{border:1px solid #5b80a5;padding:15px;border-radius:10px}.itech-frozen #nav{opacity:.5;pointer-events:none}@media print{#itech-auth,#itech-status,#itech-actions,#itech-import,#itech-logout{display:none!important}}';
 document.head.append(style);
@@ -20,30 +23,77 @@ const oldNotice=syncParent.querySelector('p');if(oldNotice)oldNotice.textContent
 const status=document.createElement('p');status.id='itech-status';status.setAttribute('role','status');status.textContent='Sin sesión';syncParent.append(status);
 const buttons=document.createElement('div');buttons.id='itech-actions';buttons.hidden=true;buttons.innerHTML='<button id="itech-download" type="button">Descargar cambios pendientes</button><button id="itech-reload" type="button">Recargar desde servidor</button>';syncParent.append(buttons);
 const importBox=document.createElement('section');importBox.id='itech-import';importBox.hidden=true;auth.after(importBox);
-function report(message,mode){status.textContent=message;status.className=mode||''}
+function report(message,mode){
+ let notes=[];
+ if(member){
+  try{
+   const n=journalEntries(member.user_id).filter(x=>!activeJournal.has(x.key)).length;
+   if(n)notes.push(n+' respaldo(s) de cambios pendientes conservados. Descárgalos y reconcilia antes de repetir cambios.');
+   if(localStorage.getItem('itech-shared-pending-v1')!==null)notes.push('Respaldo de versión anterior sin identidad: conservado; requiere revisión autorizada.');
+   buttons.hidden=!(frozen||n);
+   $('itech-download').disabled=!n;
+  }catch{notes.push('No se pudo consultar el almacenamiento local. No borres los datos del navegador.')}
+ }else buttons.hidden=true;
+ if(member&&!frozen)notes.unshift(realtimeReady?'Realtime conectado.':'Consulta periódica de respaldo.');
+ status.textContent=[message,...notes].join(' ');status.className=mode||'';
+}
 function info(message){$('itech-login-status').textContent=message}
 function exportFile(x,filename){const u=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 const local=()=>{try{const x=JSON.parse(localStorage.getItem('itech-monitor-v1')||'null');return valid(x)?x:null}catch{return null}};
-function savePending(x){localStorage.setItem('itech-shared-pending-v1',JSON.stringify({at:new Date().toISOString(),baseRevision:rev,dataset:x}))}
+// A distinct journal per operation prevents a new save or browser tab from
+// overwriting a previously unconfirmed edit. The legacy backup is never changed.
+function pendingPrefix(owner){return 'itech-pending-v2:'+owner+':'}
+function journalEntries(owner){
+ const prefix=pendingPrefix(owner),out=[];
+ for(let i=0;i<localStorage.length;i++){
+  const key=localStorage.key(i);
+  if(!key||!key.startsWith(prefix))continue;
+  const raw=localStorage.getItem(key);
+  if(raw===null)continue;
+  try{out.push({key,entry:JSON.parse(raw)})}catch{out.push({key,entry:{unparsed:raw}})}
+ }
+ return out;
+}
+function savePending(x,owner){
+ const key=pendingPrefix(owner)+crypto.randomUUID();
+ const value=JSON.stringify({at:new Date().toISOString(),owner,baseRevision:rev,dataset:x});
+ if(localStorage.getItem(key)!==null)throw Error('Identificador de respaldo duplicado');
+ localStorage.setItem(key,value);
+ if(localStorage.getItem(key)!==value)throw Error('No se pudo verificar el respaldo local');
+ return key;
+}
 function syncSave(x){
- savePending(x);
+ const owner=member.user_id,sessionEpoch=epoch;
+ x=ensureIds(x);
+ const key=savePending(x,owner);
+ activeJournal.add(key);
  pending++;
  report('Guardando en Supabase…','wait');
  queue=queue.then(async()=>{
-   if(frozen)return;
+   if(epoch!==sessionEpoch||member?.user_id!==owner||frozen){activeJournal.delete(key);if(epoch===sessionEpoch&&member?.user_id===owner)report('Cambios pendientes conservados.','error');return}
    const expected=rev;
-   const result=await api.from('itech_workspace').update({dataset:x,revision:expected+1,updated_at:new Date().toISOString(),updated_by:member.user_id}).eq('id','main').eq('revision',expected).select('revision').maybeSingle();
+   const result=await api.from('itech_workspace').update({dataset:x,revision:expected+1,updated_at:new Date().toISOString(),updated_by:owner}).eq('id','main').eq('revision',expected).select('revision').maybeSingle();
    if(result.error)throw result.error;
-   if(!result.data)throw Error('Conflicto: otro usuario modificó los datos. No se sobrescribió su trabajo.');
+   if(!result.data||Number(result.data.revision)!==expected+1)throw Error('Conflicto o confirmación incierta: se conserva tu respaldo. No repitas sin verificar.');
+   // A confirmed response can clear only its own journal, never another operation.
+   activeJournal.delete(key);
+   try{localStorage.removeItem(key)}catch{/* leave the recoverable duplicate */}
+   if(epoch!==sessionEpoch||member?.user_id!==owner)return;
    rev=Number(result.data.revision);source=clone(x);pending--;
-   if(!pending){localStorage.removeItem('itech-shared-pending-v1');localStorage.setItem('itech-shared-cache-v1',JSON.stringify({revision:rev,dataset:source}));report('Sincronizado · revisión '+rev+' · disponible en otros dispositivos.')}
- }).catch(e=>{frozen=true;document.body.classList.add('itech-frozen');buttons.hidden=false;report('ERROR DE SINCRONIZACIÓN: '+e.message+'. Tu cambio quedó respaldado en este dispositivo.','error')});
+   if(!pending){report('Sincronizado · revisión '+rev);requestRefresh();}
+ }).catch(e=>{
+   activeJournal.delete(key);
+   if(epoch!==sessionEpoch||member?.user_id!==owner)return;
+   frozen=true;document.body.classList.add('itech-frozen');
+   report('ERROR DE SINCRONIZACIÓN: '+e.message+'. Se conservaron los cambios sin confirmar.','error');
+ });
 }
 window.__itechSave=function(){
  if(!member||rev===null||frozen)throw Error('Sesión o sincronización no disponible');
  if(!valid(db))throw Error('Datos inválidos');
- syncSave(clone(db));
+ ensureIds(db);syncSave(clone(db));
 };
+window.__itechReportContext=()=>member&&source&&rev!==null&&!pending&&!frozen?{dataset:clone(source),revision:rev,preparedBy:member.display_name||'Usuario autorizado',owner:member.user_id}:null;
 async function fetchWorkspace(){
  const r=await api.from('itech_workspace').select('dataset,revision').eq('id','main').single();
  if(r.error)throw r.error;
@@ -57,34 +107,65 @@ function showImport(){
  if(importBox.hidden)return;
  const h=document.createElement('h3');h.textContent='Migración de registros locales';
  const p=document.createElement('p');p.textContent='Encontré '+count+' registros guardados en este dispositivo. Verifica que sean registros reales antes de enviarlos al inventario compartido.';
- const b=document.createElement('button');b.textContent='Importar '+count+' registros';
- b.onclick=()=>{if(pending||frozen)return;if(!confirm('¿Estos '+count+' registros son reales y autorizas migrarlos al inventario compartido?'))return;db=clone(d);render();syncSave(clone(d));importBox.hidden=true};
+ const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Revisar registros antes de importar';preview.append(summary);for(const k of FIELDS){const title=document.createElement('h4');title.textContent=k+' ('+d[k].length+')';preview.append(title);for(const item of d[k]){const p=document.createElement('p');p.textContent=formatRecord(item);preview.append(p)}}const b=document.createElement('button');b.textContent='Importar '+count+' registros';
+ b.onclick=()=>{if(pending||frozen)return;if(!confirm('¿Estos '+count+' registros son reales y autorizas migrarlos al inventario compartido?'))return;try{const candidate=ensureIds(clone(d));syncSave(clone(candidate));db=candidate;render();importBox.hidden=true}catch(e){report('Migración no enviada: '+e.message,'error')}};
  const e=document.createElement('button');e.textContent='Descargar copia local';e.onclick=()=>exportFile(d,'ITM-RESPALDO-LOCAL.json');
- importBox.append(h,p,b,e);
+ importBox.append(h,p,preview,b,e);
 }
 async function pull(force){
- if(!member||loading||(!force&&(pending||frozen)))return;
+ if(!member||loading||(!force&&(pending||frozen)))return false;
+ const sessionEpoch=epoch,owner=member.user_id;
  loading=true;
  try{
   const r=await fetchWorkspace();
-  if(!force&&(pending||frozen))return;
+  if(epoch!==sessionEpoch||member?.user_id!==owner||(!force&&(pending||frozen)))return false;
+  if(!force&&rev!==null&&Number(r.revision)<rev)return false;
   if(force||rev!==Number(r.revision)){rev=Number(r.revision);source=clone(r.dataset);db=clone(r.dataset);render();showImport()}
-  if(!frozen)report('Conectado · revisión '+rev+' · sincronización automática activa.');
- }finally{loading=false}
+  if(!frozen)report('Conectado · revisión '+rev+' · última consulta '+new Date().toLocaleTimeString('es-PR')+'.');
+  return true;
+ }finally{loading=false;if(refreshRequested&&!pending&&!frozen)requestRefresh()}
+}
+function requestRefresh(){
+ if(!member||frozen)return;
+ refreshRequested=true;
+ if(loading||pending)return;
+ refreshRequested=false;
+ pull(false).catch(e=>report('Error consultando servidor: '+e.message,'error'));
+}
+function stopRealtime(){
+ const channel=realtimeChannel;realtimeChannel=null;realtimeReady=false;refreshRequested=false;
+ if(channel&&api)Promise.resolve(api.removeChannel(channel)).catch(()=>{});
+}
+function startRealtime(){
+ stopRealtime();const sessionEpoch=epoch;
+ const channel=api.channel('itech-workspace-'+crypto.randomUUID());realtimeChannel=channel;
+ channel.on('postgres_changes',{event:'UPDATE',schema:'public',table:'itech_workspace',filter:'id=eq.main'},event=>{
+  if(realtimeChannel!==channel||epoch!==sessionEpoch||!member)return;
+  if(Number(event.new?.revision)>rev)requestRefresh();
+ }).subscribe(state=>{
+  if(realtimeChannel!==channel||epoch!==sessionEpoch||!member)return;
+  realtimeReady=state==='SUBSCRIBED';
+  if(!pending&&!frozen)report(realtimeReady?'Conexión Realtime establecida · revisión '+rev:'Realtime no confirmado; consulta periódica activa.',realtimeReady?'':'wait');
+  if(realtimeReady)requestRefresh();
+ });
 }
 async function authorize(session){
  if(!session||!session.user)throw Error('La sesión no está disponible');
+ const authEpoch=epoch;
  const m=await api.from('itech_members').select('user_id,display_name,role,active').eq('user_id',session.user.id).eq('active',true).maybeSingle();
  if(m.error)throw m.error;
  if(!m.data)throw Error('Cuenta pendiente de autorización del administrador.');
- member=m.data;
- const r=await fetchWorkspace();rev=Number(r.revision);source=clone(r.dataset);db=clone(r.dataset);
+ const r=await fetchWorkspace();
+ if(epoch!==authEpoch)throw Error('La sesión cambió durante la autorización');
+ stopRealtime();member=m.data;epoch++;pending=0;queue=Promise.resolve();
+ rev=Number(r.revision);source=clone(r.dataset);db=clone(r.dataset);
  render();document.body.classList.remove('itech-locked','itech-frozen');auth.hidden=true;frozen=false;buttons.hidden=true;
- report('Conectado: '+member.display_name+' · revisión '+rev+' · sincronización activa');
- showImport();
+ report('Conectado: '+member.display_name+' · revisión '+rev);
+ window.__itechClearReport?.();window.__itechAcademyAccount?.(member.user_id);
+ showImport();try{startRealtime()}catch(e){report('Realtime no disponible; consulta periódica activa.','wait')}
  if(!$('itech-logout')){
   const b=document.createElement('button');b.id='itech-logout';b.textContent='Cerrar sesión';
-  b.onclick=async()=>{if(pending)return report('Hay operaciones pendientes; verifica la sincronización antes de salir.','wait');await api.auth.signOut();location.reload()};
+  b.onclick=async()=>{if(pending&&!frozen)return report('Hay operaciones pendientes; verifica la sincronización antes de salir.','wait');if(frozen&&!confirm('Los cambios no confirmados quedan en el respaldo de esta cuenta. ¿Cerrar sesión?'))return;await api.auth.signOut();location.reload()};
   syncParent.append(b);
  }
 }
@@ -94,10 +175,26 @@ syncBtn.onclick=()=>{
  if(panel.hidden)document.querySelector('button[aria-controls="p-inventory"]')?.click();
  else panel.scrollIntoView({behavior:'smooth'});
 };
-$('itech-download').onclick=()=>{const d=localStorage.getItem('itech-shared-pending-v1');if(d)exportFile(JSON.parse(d),'ITM-CAMBIOS-PENDIENTES.json')};
+$('itech-download').onclick=()=>{
+ if(!member)return;
+ try{
+  const entries=journalEntries(member.user_id).filter(x=>!activeJournal.has(x.key));
+  if(!entries.length)return report('No hay respaldos pendientes de esta cuenta.');
+  exportFile({kind:'itech-pending-v2',exportedAt:new Date().toISOString(),entries},'ITM-CAMBIOS-PENDIENTES.json');
+  report('Respaldo preparado para descarga; los originales siguen en este navegador.','wait');
+ }catch(e){report('No se pudo exportar: '+e.message,'error')}
+};
 $('itech-reload').onclick=async()=>{
  if(!confirm('Los cambios no sincronizados seguirán respaldados localmente. ¿Recargar desde el servidor?'))return;
- try{await pull(true);pending=0;frozen=false;document.body.classList.remove('itech-frozen');buttons.hidden=true;report('Última revisión del servidor cargada. Mantén el respaldo local si necesitas recuperar ediciones.','wait')}catch(e){report(e.message,'error')}
+ if(pending&&!frozen)return report('Hay operaciones en curso. Espera su confirmación.','wait');
+ const sessionEpoch=epoch;
+ try{
+  await queue;
+  if(epoch!==sessionEpoch||!member)return;
+  if(!await pull(true))return report('Ya hay una consulta en curso. Vuelve a intentar.','wait');
+  pending=0;frozen=false;document.body.classList.remove('itech-frozen');
+  report('Última revisión del servidor cargada. Los respaldos pendientes permanecen intactos.','wait');
+ }catch(e){report(e.message,'error')}
 };
 $('itech-login').onsubmit=async e=>{
  e.preventDefault();if(!api)return info('Supabase todavía no está disponible');
@@ -118,15 +215,17 @@ $('itech-signup').onsubmit=async e=>{
  e.preventDefault();const f=new FormData(e.target);if(f.get('password')!==f.get('confirm'))return info('Las contraseñas no coinciden');
  try{const r=await api.auth.signUp({email:String(f.get('email')).trim(),password:String(f.get('password')),options:{emailRedirectTo:new URL('./index.html',location.href).href,data:{display_name:String(f.get('name'))}}});if(r.error)throw r.error;if(r.data.session)await api.auth.signOut();e.target.reset();info('Registro procesado. Confirma el correo y solicita autorización al administrador.')}catch(err){info(err.message)}
 };
-setInterval(()=>{if(member&&!frozen&&!pending)pull(false).catch(e=>report('Error consultando servidor: '+e.message,'error'))},9000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&member&&!pending)pull(false).catch(()=>{})});
+setInterval(()=>requestRefresh(),9000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestRefresh()});
+window.addEventListener('online',()=>requestRefresh());
+window.addEventListener('offline',()=>{realtimeReady=false;if(member)report('Sin conexión. Los cambios sin confirmar se conservan localmente.','wait')});
 (async()=>{
  try{
  const lib=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
  api=lib.createClient(PROJECT_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  api.auth.onAuthStateChange((ev,s)=>{
-  if(ev==='PASSWORD_RECOVERY'&&s){recovery=true;document.body.classList.add('itech-locked');auth.hidden=false;$('itech-login').hidden=true;$('itech-register').hidden=true;$('itech-reset').hidden=false;info('Introduce la nueva contraseña.')}
-  if(ev==='SIGNED_OUT'&&!recovery){member=null;document.body.classList.add('itech-locked');auth.hidden=false;}
+  if(ev==='PASSWORD_RECOVERY'&&s){stopRealtime();epoch++;member=null;rev=null;pending=0;source=null;window.__itechClearReport?.();window.__itechAcademyAccount?.(null);recovery=true;document.body.classList.add('itech-locked');auth.hidden=false;$('itech-login').hidden=true;$('itech-register').hidden=true;$('itech-reset').hidden=false;info('Introduce la nueva contraseña.')}
+  if(ev==='SIGNED_OUT'&&!recovery){stopRealtime();epoch++;member=null;rev=null;pending=0;source=null;window.__itechClearReport?.();window.__itechAcademyAccount?.(null);frozen=true;document.body.classList.add('itech-locked');auth.hidden=false;buttons.hidden=true;report('Sin sesión');}
  });
  const s=await api.auth.getSession();if(s.error)throw s.error;
  if(s.data.session&&!recovery){try{await authorize(s.data.session)}catch(e){info(e.message);report('Sesión no autorizada: '+e.message,'error')}}

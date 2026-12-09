@@ -1,0 +1,91 @@
+/* COPAN i-TECH MONITOR v0.5.1 | confirmed-revision reporting */
+(function(){
+'use strict';
+const schema={
+ printer:{title:'Equipos Registrados',sheet:'Equipos',cols:[['machine','Printer (PR)'],['ris','RIS Asignado'],['model','Modelo'],['serial','Número de Serie'],['date','Fecha de Registro'],['recordId','ID de Registro']]},
+ inspection:{title:'Inspecciones y Estado de Módulos',sheet:'Inspecciones',cols:[['equipment','Printer (PR)'],['risAtEvent','RIS de la Intervención'],['remaining','Vida Restante (%)'],['state','Estado'],['tech','Técnico'],['notes','Observaciones'],['date','Fecha de Inspección'],['recordId','ID de Registro']]},
+ inventory:{title:'Inventario de Módulos',sheet:'Inventario',cols:[['part','SP / Número de Parte'],['quantity','Cantidad Disponible'],['location','Ubicación del SP'],['locker','Locker'],['locationDetail','Número de Gaveta'],['date','Fecha de Registro'],['updatedAt','Última Actualización'],['recordId','ID de Registro']]},
+ replacement:{title:'Reemplazos e Instalaciones',sheet:'Reemplazos',cols:[['equipment','Printer (PR)'],['risAtEvent','RIS de la Intervención'],['old','Módulo Retirado'],['new','Módulo Instalado'],['stockPart','SP del Módulo'],['stockSource','Origen del Módulo'],['tech','Técnico'],['installedOn','Fecha Real de Instalación'],['date','Fecha de Registro'],['recordId','ID de Registro']]}
+};
+const categoryNames=Object.keys(schema);
+const numeric=new Set(['remaining','quantity']);
+const value=(x,k)=>{
+ if(k==='state'){const n=Number(x.remaining);return x.remaining==null||x.remaining===''||!Number.isFinite(n)?'SIN LECTURA':n<=15?'CRÍTICO':n<=30?'PREVENTIVO':'NORMAL'}
+ if(k==='stockSource'&&x[k]){try{const a=JSON.parse(x[k]);if(Array.isArray(a))return a.filter(Boolean).join(' / ')}catch{}}
+ if(numeric.has(k)&&x[k]!=null&&x[k]!==''&&Number.isFinite(Number(x[k])))return Number(x[k]);
+ if(x[k]==null||x[k]==='')return '—';
+ if(['date','updatedAt'].includes(k)&&Number.isFinite(Date.parse(x[k])))return new Date(x[k]).toLocaleString('es-PR',{timeZone:'America/Puerto_Rico'});
+ return String(x[k]);
+};
+function buildReport(ctx,selection,at=new Date().toISOString()){
+ if(!ctx||!ctx.dataset||!Number.isFinite(Number(ctx.revision)))throw Error('Sin revisión confirmada');
+ const selected=selection==='all'?categoryNames:[selection];
+ if(selected.some(k=>!schema[k]||!Array.isArray(ctx.dataset[k])))throw Error('Tipo de reporte inválido');
+ return {title:selection==='all'?'Reporte Maestro':schema[selection].title,revision:Number(ctx.revision),preparedBy:String(ctx.preparedBy||'Usuario autorizado'),generatedAt:at,sections:selected.map(k=>({key:k,title:schema[k].title,sheet:schema[k].sheet,headers:schema[k].cols.map(c=>c[1]),rows:ctx.dataset[k].map(r=>schema[k].cols.map(c=>value(r,c[0])))}))};
+}
+const dateLabel=r=>new Date(r.generatedAt).toLocaleString('es-PR',{timeZone:'America/Puerto_Rico'});
+const xml=s=>String(s??'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+const utf8=s=>typeof TextEncoder==='function'?new TextEncoder().encode(s):Uint8Array.from(unescape(encodeURIComponent(s)),c=>c.charCodeAt(0));
+const col=n=>{let s='';for(n++;n;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s};
+const decl='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+function sheetXml(section,r){
+ const meta=[['COPAN | i-TECH MONITOR'],[section.title],['Revisión confirmada: '+r.revision,'Generado (AST): '+dateLabel(r)],['Preparado por: '+r.preparedBy],section.headers,...section.rows];
+ const rows=meta.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>{
+  const ref=col(j)+(i+1),style=i===0?1:i===4?2:i<4?3:0;
+  // Inline strings, never formula cells: protects against spreadsheet formula injection.
+  return typeof v==='number'&&Number.isFinite(v)?'<c r="'+ref+'" s="'+style+'"><v>'+v+'</v></c>':'<c r="'+ref+'" t="inlineStr" s="'+style+'"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>';
+ }).join('')+'</row>').join('');
+ return decl+'<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+section.headers.map((h,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(h==='Observaciones'?42:h==='ID de Registro'?39:h.includes('Fecha')?26:Math.max(18,Math.min(32,h.length+5)))+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows+'</sheetData><autoFilter ref="A5:'+col(section.headers.length-1)+Math.max(5,meta.length)+'"/><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>';
+}
+const styles=decl+'<styleSheet xmlns="'+ns+'"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="16"/><color rgb="FF123654"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF123654"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+const crc32=bytes=>{let c=0xffffffff;for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0};
+function zip(files){
+ const blocks=[],central=[];let offset=0,centralLength=0;
+ function record(n,fn){const a=new Uint8Array(n);fn(new DataView(a.buffer));return a}
+ for(const [name,content] of Object.entries(files)){
+  const n=utf8(name),data=utf8(content),crc=crc32(data);
+  const local=record(30,v=>{v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);v.setUint16(12,33,true);v.setUint32(14,crc,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,n.length,true)});
+  const entry=record(46,v=>{v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint16(8,0x800,true);v.setUint16(14,33,true);v.setUint32(16,crc,true);v.setUint32(20,data.length,true);v.setUint32(24,data.length,true);v.setUint16(28,n.length,true);v.setUint32(42,offset,true)});
+  blocks.push(local,n,data);central.push(entry,n);offset+=local.length+n.length+data.length;centralLength+=entry.length+n.length;
+ }
+ const end=record(22,v=>{v.setUint32(0,0x06054b50,true);v.setUint16(8,central.length/2,true);v.setUint16(10,central.length/2,true);v.setUint32(12,centralLength,true);v.setUint32(16,offset,true)});
+ const bytes=new Uint8Array(offset+centralLength+end.length);let pos=0;for(const b of [...blocks,...central,end]){bytes.set(b,pos);pos+=b.length}return bytes;
+}
+function workbook(r){
+ const sections=r.sections,rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships';
+ const files={
+ '[Content_Types].xml':decl+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sections.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>',
+ '_rels/.rels':decl+'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+ 'xl/workbook.xml':decl+'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets>'+sections.map((s,i)=>'<sheet name="'+xml(s.sheet)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
+ 'xl/_rels/workbook.xml.rels':decl+'<Relationships xmlns="'+pkg+'">'+sections.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sections.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>',
+ 'xl/styles.xml':styles
+ };
+ sections.forEach((s,i)=>{files['xl/worksheets/sheet'+(i+1)+'.xml']=sheetXml(s,r)});
+ return zip(files);
+}
+if(typeof module==='object'&&module.exports){module.exports={buildReport,workbook,crc32,sheetXml};return}
+const $=id=>document.getElementById(id),select=$('report-type'),preview=$('report-preview'),root=$('report'),status=$('report-ready'),pdf=$('print-report'),excel=$('excel-report');
+let snapshot=null,snapshotOwner=null;
+function clear(){snapshot=null;snapshotOwner=null;preview.hidden=true;root.replaceChildren();pdf.disabled=excel.disabled=true}
+function element(tag,text){const e=document.createElement(tag);if(text!=null)e.textContent=text;return e}
+function draw(r){
+ root.replaceChildren();$('report-title').textContent=r.title;
+ const meta=element('p','Revisión confirmada: '+r.revision+' | Generado (AST): '+dateLabel(r)+' | Preparado por: '+r.preparedBy);meta.className='report-meta';root.append(meta);
+ for(const s of r.sections){
+  root.append(element('h3',s.title+' ('+s.rows.length+')'));
+  if(!s.rows.length){root.append(element('p','Sin registros en esta revisión.'));continue}
+  // Stacked record cards are readable in PDF and on a small phone; Excel uses columns.
+  for(const row of s.rows){const card=element('div');card.className='report-record';for(let i=0;i<s.headers.length;i++){if(s.headers[i]==='ID de Registro')continue;const cell=element('div');cell.append(element('strong',s.headers[i]+': '),document.createTextNode(String(row[i])));card.append(cell)}root.append(card)}
+ }
+ root.append(element('p','Documento interno | COPAN Engineering & Maintenance | iBELLEVeraLAB | Revisión '+r.revision));
+ preview.hidden=false;pdf.disabled=excel.disabled=false;
+}
+function context(){return window.__itechReportContext?.()||null}
+select.onchange=()=>{clear();status.textContent='Selecciona Crear Reporte para consultar la revisión confirmada.'};
+$('create-report').onclick=()=>{try{const ctx=context();if(!ctx)throw Error('Inicia sesión y espera la confirmación de los cambios antes de generar el reporte.');snapshot=buildReport(ctx,select.value);snapshotOwner=ctx.owner;draw(snapshot);status.textContent='Reporte generado a partir de la revisión '+snapshot.revision+'. Puedes imprimirlo o exportarlo a Excel.'}catch(e){clear();status.textContent=e.message}};
+function allowed(){const c=context();if(!snapshot||!c||c.owner!==snapshotOwner){clear();status.textContent='El reporte requiere una sesión y revisión confirmadas. Créalo nuevamente.';return false}return true}
+pdf.onclick=()=>{if(allowed())window.print()};
+excel.onclick=()=>{if(!allowed())return;try{const data=workbook(snapshot),url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=element('a');a.href=url;a.download='COPAN-iTECH-'+select.value+'-R'+snapshot.revision+'-'+snapshot.generatedAt.slice(0,10)+'.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='Excel generado · revisión '+snapshot.revision}catch(e){status.textContent='No se pudo generar Excel: '+e.message}};
+window.__itechClearReport=clear;
+})();
