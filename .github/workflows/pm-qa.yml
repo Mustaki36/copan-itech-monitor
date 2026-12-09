@@ -1,0 +1,16 @@
+name: PM isolated QA
+on:
+  push:
+    branches: [development/pm-v002]
+permissions:
+  contents: read
+jobs:
+  domain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node pm/domain.test.cjs && node pm/hierarchy.test.cjs && node pm/pr-maintenance.test.cjs
+      - run: node --check pm/browser-engine.js
