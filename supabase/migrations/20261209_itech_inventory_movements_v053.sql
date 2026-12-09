@@ -255,7 +255,7 @@ end $$;
 create function public.itech_inventory_apply(p_operation_id uuid,p_request jsonb) returns jsonb
 language sql security invoker set search_path=pg_catalog as $$ select itech_private.inventory_apply_v053(p_operation_id,p_request) $$;
 create function public.itech_inventory_history(p_before bigint default null,p_limit integer default 100,p_max_revision bigint default null,p_stock_id uuid default null) returns jsonb
-language sql security invoker set search_path=pg_catalog as $$ select itech_private.inventory_history_v053(p_before,p_limit,p_max_revision,p_stock_id) $;
+language sql security invoker set search_path=pg_catalog as $$ select itech_private.inventory_history_v053(p_before,p_limit,p_max_revision,p_stock_id) $$;
 revoke all on function itech_private.inventory_guard_v053(),itech_private.inventory_apply_v053(uuid,jsonb),itech_private.inventory_history_v053(bigint,integer,bigint,uuid),public.itech_inventory_apply(uuid,jsonb),public.itech_inventory_history(bigint,integer,bigint,uuid) from public,anon,authenticated;
 grant execute on function itech_private.inventory_apply_v053(uuid,jsonb),itech_private.inventory_history_v053(bigint,integer,bigint,uuid),public.itech_inventory_apply(uuid,jsonb),public.itech_inventory_history(bigint,integer,bigint,uuid) to authenticated;
 notify pgrst,'reload schema';
