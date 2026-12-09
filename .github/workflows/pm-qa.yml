@@ -50,3 +50,11 @@ jobs:
         env:
           PGPASSWORD: qa-only
       - run: node pm/qa-api.test.cjs
+      - run: node pm/report-evidence.cjs
+      - run: |
+          pdftoppm -f 1 -l 1 -scale-to 1200 -png qa-evidence/orders.pdf qa-evidence/orders
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pm-synthetic-report-evidence
+          path: qa-evidence/
+          retention-days: 3
