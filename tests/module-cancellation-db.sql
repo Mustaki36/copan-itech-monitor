@@ -14,16 +14,19 @@ begin
 end $$;
 \ir ../db/module-lifecycle-candidate.sql
 \ir ../db/module-cancellation-rpc-candidate.sql
+\ir ../db/module-identity-rpc-candidate.sql
 begin;
 insert into public.itech_members values('00000000-0000-4000-8000-000000000001',true);
-insert into public.itech_workspace values('main','{"replacement":[{"recordId":"00000000-0000-4000-8000-000000000002","inventoryOperationId":"00000000-0000-4000-8000-000000000003"},{"recordId":"00000000-0000-4000-8000-000000000004","inventoryOperationId":"00000000-0000-4000-8000-000000000005"}]}');
+insert into public.itech_workspace values('main','{"replacement":[{"recordId":"00000000-0000-4000-8000-000000000002","inventoryOperationId":"00000000-0000-4000-8000-000000000003","stockPart":"QA-SP","equipment":"QA-PR","risAtEvent":"QA-RIS","installedOn":"2026-01-01"},{"recordId":"00000000-0000-4000-8000-000000000004","inventoryOperationId":"00000000-0000-4000-8000-000000000005"}]}');
 do $$
-declare a uuid:='00000000-0000-4000-8000-000000000002'; b uuid:='00000000-0000-4000-8000-000000000004'; op uuid:=gen_random_uuid(); op2 uuid:=gen_random_uuid(); r jsonb;
+declare a uuid:='00000000-0000-4000-8000-000000000002'; b uuid:='00000000-0000-4000-8000-000000000004'; op uuid:=gen_random_uuid(); op2 uuid:=gen_random_uuid(); r jsonb; m uuid;
 begin
  begin perform itech_private.cancel_replacement_candidate(a,op,'documentary','QA',null); raise exception 'unauthorized accepted'; exception when insufficient_privilege then null; end;
  perform set_config('qa.actor','00000000-0000-4000-8000-000000000001',true);
  begin perform itech_private.cancel_replacement_candidate(a,op,'documentary','QA',null); raise exception 'ordinary member accepted'; exception when insufficient_privilege then null; end;
  insert into itech_private.lifecycle_supervisor_candidate values('00000000-0000-4000-8000-000000000001');
+ m:=itech_private.link_module_candidate(a,'QA-SERIAL','2026-01-01T12:00:00Z');
+ if m is distinct from itech_private.link_module_candidate(a,'QA-SERIAL','2026-01-01T12:00:00Z') then raise exception 'identity retry mismatch'; end if;
  r:=itech_private.cancel_replacement_candidate(a,op,'documentary','QA',null);
  if (select count(*) from public.qa_returns)<>0 then raise exception 'documentary altered stock'; end if;
  r:=itech_private.cancel_replacement_candidate(a,op,'documentary','QA',null);
