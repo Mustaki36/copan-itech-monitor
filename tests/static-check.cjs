@@ -16,3 +16,18 @@ const {categoryMatch}=require('../reports.js');const tree=[{id:'a',parent_id:nul
 const locations=JSON.parse(fs.readFileSync('data/storage-locations.json','utf8'));assert.equal(locations.length,70);assert.equal(new Set(locations.map(x=>x.code)).size,70);for(const m of [1,2])assert.deepEqual(locations.filter(x=>x.module===m).map(x=>x.slot),Array.from({length:35},(_,i)=>i+1));assert.deepEqual(locations.filter(x=>x.status==='out_of_service').map(x=>x.code),['MOD2-05','MOD2-18','MOD2-31']);assert.ok(inventory.includes('request.storageLocationId'));console.log('PASS storage seed and UUID contract');
 
 const qrContext=vm.createContext({encodeURIComponent});vm.runInContext(fs.readFileSync('qr-local.js','utf8'),qrContext);const qrSet=new Set();for(const loc of locations){const url='https://mustaki36.github.io/copan-itech-monitor/?storage='+loc.code;const data=qrContext.StorageQR.svgData(url);assert.ok(data.startsWith('data:image/svg+xml'));assert.ok(decodeURIComponent(data).includes('<svg'));qrSet.add(data)}assert.equal(qrSet.size,70);console.log('PASS 70 distinct local QR SVG outputs (not decoder validation)');
+
+
+ // Exercise the actual inline dashboard selector with synthetic lifecycle records.
+ const selector=html.match(/let latest=(db\.printer\.map\(p=>\{[^\n]*?\}\)\.filter\(Boolean\));/);
+ assert.ok(selector,'Missing health selector');
+ const health=(db)=>vm.runInNewContext(selector[1],{db});
+ const printer=[{machine:'QA-PR'}], replacement=[{equipment:'QA-PR',date:'2026-12-09T12:00:00Z'}];
+ const reading=(date,remaining,equipment='QA-PR')=>({equipment,date,remaining});
+ const old=reading('2026-12-08T12:00:00Z',90), fresh=reading('2026-12-10T12:00:00Z',42);
+ assert.equal(health({printer,replacement,inspection:[old]}).length,0);
+ assert.equal(health({printer,replacement,inspection:[old,fresh]})[0].remaining,42);
+ assert.equal(health({printer,replacement,inspection:[old,reading('2026-12-10T13:00:00Z',101),fresh]})[0].remaining,42);
+ assert.equal(health({printer,replacement,inspection:[reading('2026-12-10T13:00:00Z',80,'OTHER')]}).length,0);
+ assert.equal(health({printer,replacement:[],inspection:[old]})[0].remaining,90);
+ console.log('PASS synthetic i-Tech health lifecycle selector (recorded replacement cutoff)');
