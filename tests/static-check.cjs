@@ -31,3 +31,17 @@ const qrContext=vm.createContext({encodeURIComponent});vm.runInContext(fs.readFi
  assert.equal(health({printer,replacement,inspection:[reading('2026-12-10T13:00:00Z',80,'OTHER')]}).length,0);
  assert.equal(health({printer,replacement:[],inspection:[old]})[0].remaining,90);
  console.log('PASS synthetic i-Tech health lifecycle selector (recorded replacement cutoff)');
+
+
+const {projectModules,cancellationRequest}=require('../module-lifecycle.cjs');
+const fixture={recordId:'cycle-1',equipment:'QA-PR',inventoryOperationId:'op-1',stockPart:'QA-SP'};
+const projected=projectModules({replacement:[fixture,{...fixture,recordId:'cycle-2',moduleId:'asset-1',moduleSerial:'QA-SERIAL',voidedAt:'2026-12-10'},fixture]});
+assert.equal(projected.rows[0].serial,null);
+assert.equal(projected.rows[0].identityVerified,false);
+assert.equal(projected.rows[1].status,'voided');
+assert.equal(projected.rows[1].moduleId,'asset-1');
+assert.equal(projected.conflicts.length,1);
+assert.throws(()=>cancellationRequest(fixture,'physical_return','QA',''));
+assert.equal(cancellationRequest(fixture,'documentary','QA','').kind,'documentary');
+assert.equal(cancellationRequest(fixture,'physical_return','QA','RETURN-1').reference,'RETURN-1');
+console.log('PASS isolated lifecycle projection and cancellation intent');
