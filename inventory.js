@@ -155,7 +155,7 @@ async function openForm(action,stock=null,original=null){
 }
 async function recoverMovement(){
  if(submitting)return;submitting=true;renderInventory();status('Reconciliando el movimiento con el servidor…','warn');
- try{const x=await api().apply();closeForm();status('Movimiento confirmado, sin duplicar · R'+x.result.revision+(x.refreshed?'':' · Recarga la vista.'),'ok')}
+ try{const x=await api().apply();closeForm();status('Operación confirmada, sin duplicar · R'+(x.result.revision??ctx()?.revision??'—')+(x.refreshed?'':' · Recarga la vista.'),'ok')}
  catch(e){status(e.message,'error')}finally{submitting=false;renderInventory()}
 }
 function drawHistory(){
@@ -169,7 +169,8 @@ function drawHistory(){
   row.append(top,el('p',m.before_qty+' → '+m.after_qty+' disponibles · R'+m.revision),el('p',new Date(m.occurred_at).toLocaleString('es-PR',{timeZone:'America/Puerto_Rico'})+' · '+m.actor_name,'imc-muted'),el('p',m.reason+(m.reference?' · Ref. '+m.reference:''),'imc-muted'));
   const details=el('details');details.append(el('summary','Trazabilidad'),el('p','ID: '+m.operation_id+(m.reverse_of?' · Reversión de '+m.reverse_of:''),'imc-muted'));row.append(details);
   if(m.reversed)row.append(el('p','Movimiento revertido','imc-muted'));
-  else if(['receive','withdraw','transfer','adjust','new','replacement'].includes(m.kind)&&m.delta!==0){const b=button('Registrar reversión',()=>openForm('reverse',contextStock(m.stock_id),m));b.disabled=!allowed(c);row.append(b)}
+  else if(['receive','withdraw','transfer','adjust','new'].includes(m.kind)&&m.delta!==0){const b=button('Registrar reversión',()=>openForm('reverse',contextStock(m.stock_id),m));b.disabled=!allowed(c);row.append(b)}
+  if(m.kind==='replacement'&&!m.reversed)row.append(el('p','Consulta la anulación y el estado en Reemplazos y Mantenimiento.','imc-muted'));
   history.append(row);
  }
  if(!hs.loading&&!hs.error&&!hs.rows.length)history.append(el('p','No hay movimientos en esta consulta.'));

@@ -106,7 +106,7 @@ function syncSave(x){
    try{localStorage.removeItem(key)}catch{/* leave the recoverable duplicate */}
    if(epoch!==sessionEpoch||member?.user_id!==owner)return;
    rev=Number(result.data.revision);source=clone(x);pending--;
-   if(!pending){report('Sincronizado · revisión '+rev);requestRefresh();}
+   if(!pending){report('Sincronizado · revisión '+rev);requestRefresh();void window.__itechModuleUI?.refresh();}
  }).catch(e=>{
    activeJournal.delete(key);
    if(epoch!==sessionEpoch||member?.user_id!==owner)return;
@@ -126,6 +126,23 @@ function inventoryContext(){
  if(!member||!source)return null;
  let recovery=null,invalid=false;try{recovery=movementJournal(member.user_id)}catch{invalid=true}
  return {owner:member.user_id,revision:rev,inventory:clone(source.inventory),busy:movementBusy||pending>0||frozen,pending:recovery,invalidJournal:invalid};
+}
+// Lifecycle operations share the same account-scoped retry journal as stock movements.
+function moduleCall(request, id) {
+ const {cycleId, serial, installedAt, endedAt} = request;
+ switch (request.action) {
+  case 'module_link': return ['itech_module_link',{p_cycle:cycleId,p_serial:serial,p_installed_at:installedAt}];
+  case 'module_end': return ['itech_module_end',{p_cycle:cycleId,p_ended_at:endedAt}];
+  case 'module_cancel': return ['itech_module_cancel',{p_id:cycleId,p_operation:id,p_kind:request.kind,p_reason:request.reason,p_reference:request.reference}];
+  case 'module_replace': return ['itech_module_replace',{p_operation:id,p_request:request.movement,p_serial:serial,p_installed_at:installedAt,p_previous_cycle:request.previousCycle}];
+  default: return null;
+ }
+}
+function confirmedModuleResult(request, result, id) {
+ if (!result) return false;
+ if (request.action==='module_cancel') return result.replacementId===request.cycleId && typeof result.duplicate==='boolean';
+ if (request.action==='module_replace') return result.operationId===id && !!result.replacementId && !!result.moduleId && Array.isArray(result.balances) && Number.isSafeInteger(Number(result.revision));
+ return result.cycleId===request.cycleId && !!result.moduleId;
 }
 async function applyInventory(request=null,operationId=null){
  if(!member||!source||frozen||movementBusy||pending)throw Error('Espera la sincronización o recarga la revisión confirmada');
@@ -148,16 +165,18 @@ async function applyInventory(request=null,operationId=null){
  movementBusy=true;pending++;report('Registrando movimiento de inventario…','wait');window.__itechInventoryRefresh?.();
  let confirmed=null,refreshFailed=false,uncertain=false;
  try{
-  const res=await api.rpc('itech_inventory_apply',{p_operation_id:operationId,p_request:request});
+  const lifecycle=moduleCall(request,operationId);
+  const [name,args]=lifecycle||['itech_inventory_apply',{p_operation_id:operationId,p_request:request}];
+  const res=await api.rpc(name,args);
   if(res.error){
    // Only a confirmed SQL-state rejection allows the pending journal to be released.
    // Network/transport/5xx errors remain uncertain and must be reconciled with the same UUID.
-   const definitive=typeof res.error.code==='string'&&/^[0-9A-Z]{5}$/.test(res.error.code)&&res.status>=400&&res.status<500;
+   const definitive=typeof res.error.code==='string'&&(/^[0-9A-Z]{5}$/.test(res.error.code)||res.error.code==='PGRST202')&&res.status>=400&&res.status<500;
    if(definitive){localStorage.removeItem(key);throw Error(res.error.message||'Movimiento rechazado por el servidor')}
    uncertain=true;throw Error('Resultado incierto. Usa Recuperar movimiento; no repitas la entrada.');
   }
   const result=res.data;
-  if(!result||result.operationId!==operationId||!Number.isSafeInteger(Number(result.revision))||!Array.isArray(result.balances)){
+  if(lifecycle ? !confirmedModuleResult(request,result,operationId) : (!result||result.operationId!==operationId||!Number.isSafeInteger(Number(result.revision))||!Array.isArray(result.balances))){
    uncertain=true;throw Error('Confirmación incompleta. Recupera el movimiento usando el mismo identificador.');
   }
   confirmed=result;
@@ -166,8 +185,9 @@ async function applyInventory(request=null,operationId=null){
   try{
    const latest=await fetchWorkspace();
    if(epoch!==sessionEpoch||member?.user_id!==owner)return {confirmed:true,refreshed:false,result};
-   if(Number(latest.revision)<Number(result.revision))throw Error('Revisión aún no disponible');
+   if(Number(latest.revision)<Number(result.revision??result.inventoryResult?.revision??0))throw Error('Revisión aún no disponible');
    rev=Number(latest.revision);source=clone(latest.dataset);db=clone(latest.dataset);render();
+   if(lifecycle) await window.__itechModuleUI?.refresh();
   }catch{refreshFailed=true;frozen=true;document.body.classList.add('itech-frozen')}
   return {confirmed:true,refreshed:!refreshFailed,result};
  }catch(e){
@@ -177,7 +197,7 @@ async function applyInventory(request=null,operationId=null){
  }finally{
   if(epoch===sessionEpoch&&member?.user_id===owner){
    movementBusy=false;pending=Math.max(0,pending-1);
-   if(confirmed)report(refreshFailed?'Movimiento confirmado; recarga la revisión del servidor.':'Movimiento confirmado · revisión '+confirmed.revision,refreshFailed?'error':'');
+   if(confirmed)report(refreshFailed?'Movimiento confirmado; recarga la revisión del servidor.':'Operación confirmada · revisión '+(confirmed.revision??rev),refreshFailed?'error':'');
    else report(uncertain?'Resultado del movimiento incierto; recupera desde Inventario.':'Movimiento no completado.',uncertain?'error':'wait');
    window.__itechInventoryRefresh?.();if(!frozen)requestRefresh();
   }
@@ -193,6 +213,21 @@ async function inventoryHistory({before=null,limit=100,maxRevision=null,stockId=
  return r.data;
 }
 window.__itechInventoryAPI={context:inventoryContext,apply:applyInventory,history:inventoryHistory};
+window.__itechModuleAPI={
+ revision:()=>member?rev:null,
+ async state(){
+  if(!member||navigator.onLine===false)throw Error('Conecta la aplicación para consultar los módulos.');
+  const current=epoch, res=await api.rpc('itech_module_state');
+  if(current!==epoch)throw Error('La sesión cambió.');
+  if(res.error)throw Error(res.error.message);
+  if(!Array.isArray(res.data?.cycles)||typeof res.data.canManage!=='boolean'||!Number.isSafeInteger(res.data.revision))throw Error('El servidor devolvió un estado de módulos incompleto.');
+  return res.data;
+ },
+ mutate(request){
+  if(!moduleCall(request,null))throw Error('Operación de módulo desconocida.');
+  return applyInventory(request);
+ }
+};
 window.__itechStorageAPI={
  async list(){if(!member)throw Error('Inicia sesión');const e=epoch;const r=await api.from('itech_storage_locations').select('*').order('module').order('slot');if(e!==epoch)throw Error('Sesión modificada');if(r.error)throw r.error;return r.data},
  async mutate(id,expected,data){if(!member||navigator.onLine===false)throw Error('Sesión o conexión no disponible');const e=epoch;const r=await api.rpc('itech_storage_mutate',{p_id:id,p_expected:expected,p_data:data});if(e!==epoch)throw Error('Sesión modificada');if(r.error)throw r.error;return r.data}
@@ -228,7 +263,7 @@ async function pull(force){
   const r=await fetchWorkspace();
   if(epoch!==sessionEpoch||member?.user_id!==owner||(!force&&(pending||frozen)))return false;
   if(!force&&rev!==null&&Number(r.revision)<rev)return false;
-  if(force||rev!==Number(r.revision)){rev=Number(r.revision);source=clone(r.dataset);db=clone(r.dataset);render();showImport()}
+  if(force||rev!==Number(r.revision)){rev=Number(r.revision);source=clone(r.dataset);db=clone(r.dataset);render();showImport();void window.__itechModuleUI?.refresh()}
   if(!frozen)report('Conectado · revisión '+rev+' · última consulta '+new Date().toLocaleTimeString('es-PR')+'.');
   return true;
  }finally{loading=false;if(refreshRequested&&!pending&&!frozen)requestRefresh()}
@@ -269,7 +304,7 @@ async function authorize(session){
  rev=Number(r.revision);source=clone(r.dataset);db=clone(r.dataset);
  render();document.body.classList.remove('itech-locked','itech-frozen');auth.hidden=true;frozen=false;buttons.hidden=true;
  report('Conectado: '+member.display_name+' · revisión '+rev);
- window.__itechClearReport?.();window.__itechAcademyAccount?.(member.user_id);window.__itechInventorySession?.();
+ window.__itechClearReport?.();window.__itechAcademyAccount?.(member.user_id);window.__itechInventorySession?.();window.__itechModuleUI?.session();
  showImport();try{startRealtime()}catch(e){report('Realtime no disponible; consulta periódica activa.','wait')}
  if(!$('itech-logout')){
   const b=document.createElement('button');b.id='itech-logout';b.type='button';b.textContent='Cerrar sesión';
@@ -332,8 +367,8 @@ window.addEventListener('offline',()=>{realtimeReady=false;if(member)report('Sin
  const lib=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm');
  api=lib.createClient(PROJECT_URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  api.auth.onAuthStateChange((ev,s)=>{
-  if(ev==='PASSWORD_RECOVERY'&&s){stopRealtime();epoch++;member=null;rev=null;pending=0;movementBusy=false;source=null;window.__itechInventorySession?.();window.__itechClearReport?.();window.__itechAcademyAccount?.(null);recovery=true;document.body.classList.add('itech-locked');auth.hidden=false;$('itech-login').hidden=true;$('itech-register').hidden=true;$('itech-reset').hidden=false;info('Introduce la nueva contraseña.');report('Recuperación de contraseña','wait')}
-  if(ev==='SIGNED_OUT'&&!recovery){stopRealtime();epoch++;member=null;rev=null;pending=0;movementBusy=false;source=null;window.__itechInventorySession?.();window.__itechClearReport?.();window.__itechAcademyAccount?.(null);frozen=true;document.body.classList.add('itech-locked');auth.hidden=false;buttons.hidden=true;report('Sin sesión');}
+  if(ev==='PASSWORD_RECOVERY'&&s){stopRealtime();epoch++;member=null;rev=null;pending=0;movementBusy=false;source=null;window.__itechInventorySession?.();window.__itechModuleUI?.session();window.__itechClearReport?.();window.__itechAcademyAccount?.(null);recovery=true;document.body.classList.add('itech-locked');auth.hidden=false;$('itech-login').hidden=true;$('itech-register').hidden=true;$('itech-reset').hidden=false;info('Introduce la nueva contraseña.');report('Recuperación de contraseña','wait')}
+  if(ev==='SIGNED_OUT'&&!recovery){stopRealtime();epoch++;member=null;rev=null;pending=0;movementBusy=false;source=null;window.__itechInventorySession?.();window.__itechModuleUI?.session();window.__itechClearReport?.();window.__itechAcademyAccount?.(null);frozen=true;document.body.classList.add('itech-locked');auth.hidden=false;buttons.hidden=true;report('Sin sesión');}
  });
  const s=await api.auth.getSession();if(s.error)throw s.error;
  if(s.data.session&&!recovery){try{await authorize(s.data.session)}catch(e){info(e.message);report('Sesión no autorizada: '+e.message,'error')}}
