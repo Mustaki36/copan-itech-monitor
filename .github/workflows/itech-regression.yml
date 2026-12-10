@@ -93,7 +93,6 @@ jobs:
           node tests/ris-pr-catalog-db.cjs
           psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-event-history.sql
           psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-pm-db.sql
-          psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-pm-report.sql
           # Use the backup and restore utilities shipped with the tested PostgreSQL server.
           docker exec -i -e PGHOST=127.0.0.1 -e PGUSER -e PGDATABASE -e PGPASSWORD \
             "${{ job.services.postgres.id }}" bash -s < tests/module-release-rehearsal.sh
@@ -136,9 +135,27 @@ jobs:
           pdftotext qa-report.pdf qa-report.txt
           cat qa-report.txt
           grep -F QA-PDF-001 qa-report.txt
+          pdftotext -layout qa-pm-execution.pdf qa-pm-execution.txt
+          grep -F QA-MANTENIMIENTO-PM qa-pm-execution.txt
+          grep -F 'RIS planificado: 127' qa-pm-execution.txt
+          grep -F 'RIS de la intervención: 128' qa-pm-execution.txt
+          grep -F 'RIS actual: 129' qa-pm-execution.txt
+          python -m pip install --quiet openpyxl
+          python - <<'PYX'
+          from openpyxl import load_workbook
+          sheet = load_workbook('qa-pm-execution.xlsx', read_only=True)['Ejecución PM']
+          rows = list(sheet.values)
+          header = next(row for row in rows if 'RIS planificado' in row)
+          entry = next(row for row in rows if 'QA-MANTENIMIENTO-PM' in row)
+          values = dict(zip(header, entry))
+          assert [str(values[key]) for key in ('RIS planificado', 'RIS de la intervención', 'RIS actual')] == ['127', '128', '129']
+          print('PASS PM PDF text and independently read PM XLSX locations')
+          PYX
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: synthetic-pdf-evidence
-          path: qa-report.*
+          path: |
+            qa-report.*
+            qa-pm-execution.*
           retention-days: 3

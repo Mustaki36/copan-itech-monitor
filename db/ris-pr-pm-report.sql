@@ -6,7 +6,7 @@ begin
  execute $ddl$
  create function public.itech_pm_execution_report()
  returns jsonb language plpgsql stable security invoker set search_path=pg_catalog as $report$
- declare result jsonb;
+ declare snapshot jsonb;
  begin
   if not exists(select from public.pm_members m join public.itech_members i using(user_id)
     where m.user_id=auth.uid() and m.active and i.active) then
@@ -32,11 +32,11 @@ begin
       'printerId',printer_id_at_event,'occurred_at',at,'pmAction',action,'pmActor',actor,'pmTask',task_id,
       'pmResult',result,'pmEvidence',evidence) order by at,action,id),'[]'::jsonb)
     from page
-  )) into strict result from public.itech_workspace w where w.id='main';
-  if jsonb_array_length(result->'entries')>20000 then
+  )) into strict snapshot from public.itech_workspace w where w.id='main';
+  if jsonb_array_length(snapshot->'entries')>20000 then
     raise exception 'El historial PM supera 20,000 eventos. Solicita una exportación controlada.';
   end if;
-  return result;
+  return snapshot;
  end $report$
  $ddl$;
  revoke all on function public.itech_pm_execution_report() from public, anon, authenticated;
