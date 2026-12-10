@@ -92,6 +92,7 @@ jobs:
           bash tests/ris-pr-release-recovery.sh
           node tests/ris-pr-catalog-db.cjs
           psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-event-history.sql
+          node tests/pr-types-db.cjs
           psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-pm-db.sql
           # Use the backup and restore utilities shipped with the tested PostgreSQL server.
           docker exec -i -e PGHOST=127.0.0.1 -e PGUSER -e PGDATABASE -e PGPASSWORD \
@@ -112,6 +113,10 @@ jobs:
           grep -F PR-301 qa-catalog-transfers.txt
           grep -F '131' qa-catalog-transfers.txt
           grep -F '132' qa-catalog-transfers.txt
+          grep -F PR-302 qa-catalog-transfers.txt
+          grep -F 'Transporte QA' qa-catalog-transfers.txt
+          python -m pip install --quiet openpyxl
+          python tests/verify-pr-export.py qa-catalog-transfers.xlsx
       - uses: actions/upload-artifact@v4
         if: always()
         with:

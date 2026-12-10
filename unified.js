@@ -1,4 +1,4 @@
-/* COPAN i-TECH MONITOR v0.02.3-dev | unified shared workspace */
+/* COPAN i-TECH MONITOR v0.02.4-dev | unified shared workspace */
 (function(){
 'use strict';
 const PROJECT_URL='https://ibfumrtndydhosceiakx.supabase.co',KEY='sb_publishable_Vf8gNc33xN6010FIPg-z2g_e_AdJAEp';
@@ -259,7 +259,7 @@ window.__itechCatalogAPI={
   if(response.error)throw Error(response.error.message);
   const state=response.data;
   if(!state||!Number.isSafeInteger(state.revision)||typeof state.canManage!=='boolean'||typeof state.canAssign!=='boolean'||
-    ![state.ris,state.printers,state.assignments].every(Array.isArray))throw Error('Catálogo incompleto. Actualiza antes de continuar.');
+    ![state.ris,state.prs,state.prTypes,state.printers,state.assignments].every(Array.isArray))throw Error('Catálogo incompleto. Actualiza antes de continuar.');
   return state;
  },
  mutate(change,revision){

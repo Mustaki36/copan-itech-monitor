@@ -54,13 +54,27 @@ async function run() {
     async function create(kind,code,fields) {
       await a.locator('#catalog-new-'+kind).click();
       await form.locator('[name=code]').fill(code);
-      for(const [key,value] of Object.entries(fields)) await form.locator('[name='+key+']').fill(value);
+      for(const [key,value] of Object.entries(fields)) {
+        const field=form.locator('[name='+key+']');
+        if(key==='typeId') await field.selectOption({label:value});
+        else await field.fill(value);
+      }
       await form.locator('[type=submit]').click();
       await form.waitFor({state:'hidden'});
     }
     await create('ris','131',{label:'QA recepción'});
     await create('ris','132',{label:'QA entrega'});
-    await create('pr','PR-301',{model:'QA DOM',serial:'QA-SN-301'});
+    assert.equal(await b.locator('#catalog-types').isVisible(),false);
+    await a.locator('#catalog-types > summary').click();
+    await a.locator('#catalog-new-type').click();
+    const typeForm=a.locator('#catalog-type-form');
+    await typeForm.locator('[name=label]').fill('Transporte QA');
+    await typeForm.locator('[type=submit]').click();
+    await typeForm.waitFor({state:'hidden'});
+    await a.locator('#catalog-type-list').getByRole('heading',{name:'Transporte QA'}).waitFor();
+    await a.locator('#catalog-types > summary').click();
+    await create('pr','PR-302',{typeId:'Transporte QA'});
+    await create('pr','PR-301',{typeId:'Printer',model:'QA DOM',serial:'QA-SN-301'});
     const pr=a.locator('#catalog-list article').filter({has:a.getByRole('heading',{name:'PR-301',exact:true})});
     await pr.getByRole('button',{name:'Ver asignaciones'}).click();
     const assignment=a.locator('#printer-assignment-form');
@@ -95,13 +109,42 @@ async function run() {
       const selects=page.locator('#printer-assignment-form select');
       for (const select of await selects.all()) assert(await select.evaluate(el=>el.labels.length>0));
     }
+    await openPanel(resumed,'catalog');
+    await resumed.locator('#catalog-search').fill('Transporte QA');
+    const equipment=resumed.locator('#catalog-list article').filter({has:resumed.getByRole('heading',{name:'PR-302',exact:true})});
+    await equipment.getByRole('button',{name:'Ver asignaciones'}).click();
+    const general=resumed.locator('#catalog-assignment-form');
+    for (const [dest,label] of [['131 · QA recepción','Asignación inicial · RIS 131'],['132 · QA entrega','Traslado · RIS 131 → RIS 132']]) {
+      await general.locator('[name=risId]').selectOption({label:'RIS '+dest});
+      resumed.once('dialog',d=>d.accept());
+      await general.locator('[type=submit]').click();
+      await resumed.locator('#catalog-assignment-history strong').filter({hasText:label}).waitFor();
+    }
+    assert(await resumed.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow in general PR catalog at 320 px');
+    await resumed.locator('#catalog-search').fill('132');
+    const risCard=resumed.locator('#catalog-list article').filter({has:resumed.getByRole('heading',{name:'RIS 132',exact:true})});
+    await risCard.getByText(/PR asociados.*PR-301.*PR-302/).waitFor();
+    await openPanel(resumed,'printer');
+    const special=resumed.locator('#printer-assignment-form select[name=printerId]');
+    assert.equal(await special.locator('option',{hasText:'PR-302'}).count(),0);
+    assert.equal(await special.locator('option',{hasText:'PR-301'}).count(),1);
+    for(const panel of ['inspection','replacement']) {
+      await openPanel(resumed,panel);
+      const options=resumed.locator('#'+panel+' select[name=equipment] option');
+      assert.equal(await options.filter({hasText:'PR-302'}).count(),0);
+      assert.equal(await options.filter({hasText:'PR-301'}).count(),1);
+    }
     await openPanel(resumed,'report');
     await resumed.locator('#report-type').selectOption('printerTransfers');
     await resumed.locator('#create-report').click();
     await resumed.locator('#report').getByText('PR-301',{exact:false}).first().waitFor();
+    await resumed.locator('#report').getByText('PR-302',{exact:false}).first().waitFor();
+    const download=resumed.waitForEvent('download');
+    await resumed.locator('#excel-report').click();
+    await (await download).saveAs('qa-catalog-transfers.xlsx');
     await resumed.emulateMedia({media:'print'});
     await resumed.pdf({path:'qa-catalog-transfers.pdf',printBackground:true,preferCSSPageSize:true});
-    console.log('PASS Chromium/PostgreSQL: two independent browser contexts and accounts, 320/390 px, create, assign, transfer, second client refresh, close/reopen, lost response replay (same UUID) and rendered PDF');
+    console.log('PASS Chromium/PostgreSQL: two independent browser contexts and accounts, 320/390 px, create, assign, transfer, second client refresh, close/reopen, lost response replay (same UUID) general PR transfers, printer-only selectors and rendered PDF/XLSX');
   } finally {await browser.close();}
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

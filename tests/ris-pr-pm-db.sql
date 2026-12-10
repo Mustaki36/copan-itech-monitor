@@ -16,7 +16,9 @@ create function pg_temp.catalog(request jsonb) returns jsonb language sql as $$
 $$;
 set role authenticated;
 set request.jwt.claim.sub='11111111-1111-4111-8111-111111111111';
-select pg_temp.catalog('{"action":"pr_create","code":"PR-87001","model":"QA-PM"}')->>'id' as pm_pr \gset
+select pg_temp.catalog(jsonb_build_object('action','pr_create','code','PR-87001','model','QA-PM',
+  'typeId',(select t->>'recordId' from jsonb_array_elements(public.itech_catalog_state()->'prTypes') t
+    where t->>'label'='Equipo' and not (t->>'isPrinter')::boolean)))->>'id' as pm_pr \gset
 select pg_temp.catalog('{"action":"ris_create","code":"87001"}')->>'id' as ris_a \gset
 select pg_temp.catalog('{"action":"ris_create","code":"87002"}')->>'id' as ris_b \gset
 select pg_temp.catalog('{"action":"ris_create","code":"87003"}')->>'id' as ris_c \gset
@@ -59,6 +61,9 @@ select public.pm_action('close',jsonb_build_object('id',:'work_order'));
 select set_config('qa.pm_pr',:'pm_pr',false),set_config('qa.order',:'work_order',false);
 do $$ declare p uuid:=current_setting('qa.pm_pr')::uuid; o uuid:=current_setting('qa.order')::uuid;
 begin
+  if not exists(select from jsonb_array_elements(public.itech_catalog_state()->'prs') pr where pr->>'recordId'=p::text and pr->>'isPrinter'='false')
+    or exists(select from jsonb_array_elements(public.itech_catalog_state()->'printers') pr where pr->>'recordId'=p::text)
+    then raise exception 'PM fixture requires a non-printer PR'; end if;
   if not exists(select from public.pm_plans where code='QAPM' and ris='87001')
      or not exists(select from public.pm_orders where id=o and status='closed' and ris_at_start='87002'
        and printer_id_at_start=p and ris_at_close='87003' and printer_id_at_close=p) then

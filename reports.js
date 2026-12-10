@@ -1,16 +1,16 @@
-/* COPAN i-TECH MONITOR v0.02.3-dev | confirmed-revision reporting */
+/* COPAN i-TECH MONITOR v0.02.4-dev | confirmed-revision reporting */
 (function(){
 'use strict';
 const fields = typeof module === 'object' && module.exports ? require('./record-fields.js') : window.itechRecordFields;
 const columns = keys => keys.split(' ').map(key => [key, fields.label(key)]);
 const schema={
- printer:{title:'Equipos Registrados',sheet:'Equipos',cols:columns('machine currentRis model serial date printerId updatedAt printerStatus')},
+ printer:{title:'Catálogo maestro de PR',sheet:'Equipos',cols:columns('machine currentRis model serial date printerId updatedAt printerStatus currentPrType')},
  inspection:{title:'Inspecciones y Estado de Módulos',sheet:'Inspecciones',cols:columns('equipment risAtEvent remaining state tech notes date recordId moduleId moduleCycleId moduleSerial updatedAt currentRis printerId')},
  inventory:{title:'Inventario de Piezas y Repuestos',sheet:'Inventario',cols:columns('part category description quantity location locker locationDetail date updatedAt stockStatus recordId')},
  replacement:{title:'Reemplazos e Instalaciones',sheet:'Reemplazos',cols:columns('equipment risAtEvent old new stockPart stockSource tech installedOn date inventoryOperationId recordId moduleId moduleSerial cycleStatus cycleEndedAt cancelKind cancelReason cancelReference cancelledAt installedAt updatedAt currentRis printerId')},
  pmExecution:{title:'Ejecución de mantenimiento preventivo',sheet:'Ejecución PM',cols:columns('occurred_at orderId plan pmAction machine printerId plannedRis risAtEvent currentRis pmTask pmResult pmActor pmEvidence')},
- assignments:{title:'Historial de asignaciones de PR',sheet:'Asignaciones PR',cols:columns('machine printerId assignedRis startedAt endedAt observedAt assignmentStatus assignmentOrigin actor')},
- printerTransfers:{title:'Traslados de printers',sheet:'Traslados PR',cols:columns('machine printerId fromRis assignedRis startedAt actor operation_id')},
+ assignments:{title:'Historial de asignaciones de PR',sheet:'Asignaciones PR',cols:columns('machine printerId assignedRis startedAt endedAt observedAt assignmentStatus assignmentOrigin actor currentPrType')},
+ printerTransfers:{title:'Traslados de PR',sheet:'Traslados PR',cols:columns('machine printerId fromRis assignedRis startedAt actor operation_id currentPrType')},
  movements:{title:'Historial de Movimientos',sheet:'Movimientos',cols:columns('occurred_at kind part location locker drawer before_qty delta after_qty actor_name reason reference revision operation_id reverse_of')}
 };
 function categoryMatch(id,target,rows){const seen=new Set();while(id&&!seen.has(id)){if(id===target)return true;seen.add(id);id=rows.find(x=>x.id===id)?.parent_id}return false}
@@ -35,32 +35,39 @@ const value=(x,k)=>{
  return String(x[k]);
 };
 function reportRows(ctx,kind){
- const printers=ctx.catalog?.printers||ctx.dataset.printer;
+ // The workspace retains the legacy storage key for all PR assets.
+ const assets=ctx.catalog?.prs||ctx.catalog?.printers||ctx.dataset.printer||[];
+ const byId=new Map(assets.map(asset=>[asset.recordId,asset]));
+ const typeLabels=new Map((ctx.catalog?.prTypes||[]).map(type=>[type.recordId,type.label]));
+ function currentType(asset){
+  if(!asset)return null;
+  return typeLabels.get(asset.typeId)||(!asset.typeId&&asset.isPrinter!==false?'Printer':null);
+ }
  if(kind==='pmExecution'){
   if(!Array.isArray(ctx.pmExecution?.entries)||ctx.pmExecution.revision!==ctx.revision)throw Error('La revisión de mantenimiento cambió. Vuelve a crear el reporte.');
-  const byId=new Map(printers.map(p=>[p.recordId,p]));
-  const byCode=new Map(printers.map(p=>[p.machine.trim().toUpperCase(),p]));
+  const byCode=new Map(assets.map(p=>[p.machine.trim().toUpperCase(),p]));
   return ctx.pmExecution.entries.map(event=>{
    const current=event.printerId?byId.get(event.printerId):byCode.get(event.machine?.trim().toUpperCase());
    return {...event,currentRis:current?current.ris||'Sin asignar':'Sin verificar'};
   });
  }
- if(kind==='printer')return printers.map(p=>({...p,currentRis:p.ris,printerId:p.recordId}));
+ if(kind==='printer')return assets.map(p=>({...p,currentRis:p.ris,printerId:p.recordId,currentPrType:currentType(p)}));
  if(kind==='assignments'||kind==='printerTransfers'){
   const intervals=ctx.catalog?.assignments;
   if(!Array.isArray(intervals))throw Error('Historial de asignaciones sin confirmar');
   return intervals.filter(a=>kind==='assignments'||(a.fromRis&&(a.source==='legacy_transfer'||a.source==='transfer'||a.operationId))).map(a=>({
-   machine:a.pr,printerId:a.printerId,fromRis:a.fromRis,assignedRis:a.ris,startedAt:a.startedAt,endedAt:a.endedAt,
+   machine:a.pr,printerId:a.prId||a.printerId,currentPrType:currentType(byId.get(a.prId||a.printerId)),fromRis:a.fromRis,assignedRis:a.ris,startedAt:a.startedAt,endedAt:a.endedAt,
    observedAt:a.observedAt,assignmentStatus:a.endedAt?'Finalizada':'Vigente',actor:a.actor,
    assignmentOrigin:a.source==='legacy_transfer'?'Traslado documentado antes de migrar':a.operationId?(a.fromRis?'Traslado':'Asignación inicial'):'Asignación observada al migrar',
    operation_id:a.operationId
   }));
  }
  if(kind!=='inspection'&&kind!=='replacement')return ctx.dataset[kind];
- const byPr=new Map(printers.map(p=>[p.machine,p]));
+ const byPr=new Map(assets.map(p=>[p.machine,p]));
  function identity(row){
-  const printer=byPr.get(row.equipment);
-  return {...row,printerId:printer?.recordId,currentRis:printer?.ris};
+  const savedId=row.prId||row.printerId;
+  const asset=savedId?byId.get(savedId):byPr.get(row.equipment);
+  return {...row,printerId:savedId||asset?.recordId,currentRis:asset?asset.ris||'Sin asignar':'Sin verificar'};
  }
  const labels={installed:'Instalado',ended:'Finalizado',voided:'Anulado',unverified:'Identidad sin verificar'};
  const types={documentary:'Documental',physical_return:'Devolución física'};
@@ -168,10 +175,10 @@ $('create-report').onclick=async()=>{
    ctx.pmExecution=await window.__itechPMReports.execution();
    if(ticket!==reportTicket||context()?.owner!==ctx.owner)return;
   }
-  if(['all','assignments','printerTransfers'].includes(selection)){
+  if(['all','printer','assignments','printerTransfers'].includes(selection)){
    ctx.catalog=await window.__itechCatalogAPI.state();
    if(ticket!==reportTicket||context()?.owner!==ctx.owner)return;
-   if(!Array.isArray(ctx.catalog?.assignments)||!Array.isArray(ctx.catalog?.printers))throw Error('Catálogo de equipos sin confirmar.');
+   if(!Array.isArray(ctx.catalog?.assignments)||!Array.isArray(ctx.catalog?.prs)||!Array.isArray(ctx.catalog?.prTypes))throw Error('Catálogo de equipos sin confirmar.');
   }
   const needsCycles=(['all','replacement'].includes(selection)&&ctx.dataset.replacement.length>0)
     ||(['all','inspection'].includes(selection)&&ctx.dataset.inspection.some(row=>row.moduleCycleId));

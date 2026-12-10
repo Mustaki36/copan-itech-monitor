@@ -2,12 +2,13 @@
 (() => {
   'use strict';
   const fields = {
-    machine: 'Printer (PR)', equipment: 'Printer (PR)', ris: 'RIS',
+    machine: 'PR', equipment: 'PR', ris: 'RIS', currentPrType: 'Tipo de PR actual',
+    typeId: 'Identificador del tipo de PR', isPrinter: 'Clasificado como printer',
     risAtEvent: 'RIS de la intervención', currentRis: 'RIS actual', printerId: 'Identidad permanente del PR',
     orderId: 'Orden de mantenimiento', plan: 'Plan de mantenimiento', plannedRis: 'RIS planificado',
     pmAction: 'Actividad PM', pmTask: 'Identificador de tarea', pmResult: 'Resultado de inspección',
     pmEvidence: 'Evidencia', pmActor: 'Responsable de la actividad',
-    fromRis: 'RIS de origen', assignedRis: 'RIS asignado', startedAt: 'Fecha y hora de instalación (AST)',
+    fromRis: 'RIS de origen', assignedRis: 'RIS asignado', startedAt: 'Inicio de la asignación (AST)',
     endedAt: 'Fin de la asignación (AST)', observedAt: 'Asignación constatada (AST)', actor: 'Usuario que registró la asignación',
     assignmentOrigin: 'Origen de la asignación', assignmentStatus: 'Estado de asignación', model: 'Modelo', serial: 'Número de serie',
     part: 'SP / Número de parte', category: 'Categoría', categoryId: 'Identificador de categoría',

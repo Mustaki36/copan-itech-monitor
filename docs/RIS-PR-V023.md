@@ -1,6 +1,6 @@
 # Gestión de RIS y PR · v0.02.3-dev
 
-Un PR identifica al printer durante toda su vida útil. Un RIS identifica a la máquina. El supervisor administra las fichas en **Gestión de RIS y PR**. Un técnico autorizado puede seleccionar un PR registrado en **Gestión de Printers**, revisar su asignación y confirmar el RIS de destino. El sistema utiliza la fecha y hora del servidor y muestra las horas en Puerto Rico. Las fichas archivadas y sus asignaciones siguen disponibles en las consultas.
+Esta guía describe la versión histórica v0.02.3-dev, cuyo catálogo solo gestionaba printers. La [guía vigente de RIS y PR](RIS-PR-V024.md) incluye printers, otros equipos y conjuntos. Un RIS identifica a la máquina. El supervisor administra las fichas en **Gestión de RIS y PR**. Un técnico autorizado puede seleccionar un PR registrado en **Gestión de Printers**, revisar su asignación y confirmar el RIS de destino. El sistema utiliza la fecha y hora del servidor y muestra las horas en Puerto Rico. Las fichas archivadas y sus asignaciones siguen disponibles en las consultas.
 
 Cada traslado cierra el intervalo anterior y abre el nuevo en una transacción. La revisión impide aplicar una selección obsoleta. Si se pierde la respuesta, se recupera la operación pendiente desde el mismo navegador y cuenta. El recibo vincula la solicitud a su identificador original. Las demás sesiones reciben la revisión por Realtime y disponen de consulta periódica de respaldo.
 
