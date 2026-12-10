@@ -17,9 +17,9 @@ jobs:
           PAGES_BASE_URL: https://mustaki36.github.io/copan-itech-monitor
         run: |
           set -euo pipefail
-          grep -Fq 'name="itech-version" content="v0.02.4-dev"' index.html
-          grep -Fq 'itech-v0024-pr-types-0615' sw.js
-          files=(index.html sw.js manifest.webmanifest unified.js inventory.js reports.js catalog-ui.js record-fields.js module-ui.js storage.js categories.js physical-qa.html qr-local.js data/storage-locations.json)
+          grep -Fq 'name="itech-version" content="v0.02.5-dev"' index.html
+          grep -Fq 'itech-v0025-academy-0616' sw.js
+          files=(index.html sw.js manifest.webmanifest unified.js inventory.js reports.js catalog-ui.js record-fields.js module-ui.js storage.js categories.js physical-qa.html qr-local.js data/storage-locations.json pm/index.html academy-lessons.js academy-labs.js academy.js academy-context.js academy-help.css academy.css)
           for attempt in {1..12}; do
             matched=true
             for file in "${files[@]}"; do
