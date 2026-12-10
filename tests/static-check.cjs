@@ -24,9 +24,11 @@ const qrContext=vm.createContext({encodeURIComponent});vm.runInContext(fs.readFi
 
 
  // Exercise the actual inline dashboard selector with synthetic lifecycle records.
- const selector=html.match(/let latest=(db\.printer\.map\(p=>\{[^\n]*?\}\)\.filter\(Boolean\));/);
+ const selector=html.match(/let latest=(printers\.map\(p=>\{[^\n]*?\}\)\.filter\(Boolean\));/);
  assert.ok(selector,'Missing health selector');
- const health=(db)=>vm.runInNewContext(selector[1],{db});
+ const filter=html.match(/function modulePrinters\(records\)\{[\s\S]*?\n\}/);
+ assert.ok(filter,'Missing module printer filter');
+ const health=db=>vm.runInNewContext(filter[0]+';const printers=modulePrinters(db.printer);'+selector[1],{db});
  const printer=[{machine:'QA-PR'}], replacement=[{equipment:'QA-PR',date:'2026-12-09T12:00:00Z'}];
  const reading=(date,remaining,equipment='QA-PR')=>({equipment,date,remaining});
  const old=reading('2026-12-08T12:00:00Z',90), fresh=reading('2026-12-10T12:00:00Z',42);
@@ -35,6 +37,7 @@ const qrContext=vm.createContext({encodeURIComponent});vm.runInContext(fs.readFi
  assert.equal(health({printer,replacement,inspection:[old,reading('2026-12-10T13:00:00Z',101),fresh]})[0].remaining,42);
  assert.equal(health({printer,replacement,inspection:[reading('2026-12-10T13:00:00Z',80,'OTHER')]}).length,0);
  assert.equal(health({printer,replacement:[],inspection:[old]})[0].remaining,90);
+ assert.equal(health({printer:[{machine:'QA-PR',typeId:'other',isPrinter:false}],replacement:[],inspection:[fresh]}).length,0);
  console.log('PASS synthetic i-Tech health lifecycle selector (recorded replacement cutoff)');
 
 

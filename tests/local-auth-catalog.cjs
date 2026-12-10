@@ -38,6 +38,14 @@ async function run() {
     const origin=ok(await call(manager,await revision(),{action:'ris_create',code:'128',label:'QA origen'})).id;
     const dest=ok(await call(manager,await revision(),{action:'ris_create',code:'129',label:'QA destino'})).id;
     ok(await call(technician,await revision(),{action:'assign',id:printer,risId:origin}));
+    const equipmentType=ok(first).prTypes.find(type=>!type.isPrinter&&!type.archived);
+    assert(equipmentType);
+    const equipment=ok(await call(manager,await revision(),{action:'pr_create',code:'PR-302',typeId:equipmentType.recordId})).id;
+    ok(await call(technician,await revision(),{action:'assign',id:equipment,risId:origin}));
+    const sameRis=ok(await manager.rpc('itech_catalog_state'));
+    assert(sameRis.prs.some(pr=>pr.recordId===equipment&&pr.ris==='128'));
+    assert(sameRis.prs.some(pr=>pr.recordId===printer&&pr.ris==='128'));
+    assert(!sameRis.printers.some(pr=>pr.recordId===equipment));
     const request={action:'assign',id:printer,risId:dest};
     const operation=randomUUID();
     const expected=await revision();
@@ -50,6 +58,8 @@ async function run() {
     const reopened=await signIn(1);
     try {
       const latest=ok(await reopened.rpc('itech_catalog_state'));
+      assert(latest.prs.some(pr=>pr.recordId===equipment&&pr.ris==='128'));
+      assert(!latest.printers.some(pr=>pr.recordId===equipment));
       const history=latest.assignments.filter(a=>a.printerId===printer);
       assert.equal(history.length,2);
       assert.equal(history.filter(a=>!a.endedAt).length,1);

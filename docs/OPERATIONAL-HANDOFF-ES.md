@@ -1,4 +1,6 @@
 # COPAN i-TECH MONITOR | Entrega operacional
+
+La [guía de Gestión de RIS y PR](RIS-PR-V024.md) explica el registro por tipo, las asignaciones y los reportes.
 Fecha: 2026-12-09. Estado: entrega técnica disponible; aceptación operacional ABIERTA.
 Baseline verificada: c6ac404614f34a59adcc96ccc194ba01f22dcc33.
 Evidencias: [Publicación #142](https://github.com/Mustaki36/copan-itech-monitor/actions/runs/48413146043), [Pages #52](https://github.com/Mustaki36/copan-itech-monitor/actions/runs/48413148185), [Regresión #93](https://github.com/Mustaki36/copan-itech-monitor/actions/runs/48413148447).

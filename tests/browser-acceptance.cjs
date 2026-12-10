@@ -14,6 +14,7 @@ await page.evaluate(()=>{
  const printerId='00000000-0000-4000-8000-000000000300';
  const dataset={printer:[{recordId:printerId,machine:'PR-300',ris:'129'}],inspection:[],inventory:[],replacement:[]};
  window.__itechReportContext=()=>({owner:'QA',revision:7,preparedBy:'QA',dataset});
+ window.__itechCatalogAPI={state:async()=>({revision:7,prs:dataset.printer,prTypes:[],assignments:[]})};
  window.__itechPMReports={execution:async()=>({revision:7,entries:[
   {machine:'PR-300',printerId,plannedRis:'127',risAtEvent:'128',pmAction:'inspect',pmEvidence:'QA-MANTENIMIENTO-PM'}
  ]})};

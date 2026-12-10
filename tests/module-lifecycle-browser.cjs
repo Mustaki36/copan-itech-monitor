@@ -93,7 +93,11 @@ function createFixture() {
     canManage: true, revision: 1, calls: [], testRecords: [{kind:'inventory',recordId:stockId}],
     cycles: [{cycleId: historicalId, moduleId: null, serial: null, part, printer, risAtEvent: ris, installedAt: null, endedAt: null, status: 'unverified', cancellation: null}],
     rpc(name, params) {
-      if (name === 'itech_catalog_state') return {data:{revision:this.revision,canManage:this.canManage,canAssign:true,ris:[],printers:this.workspace.printer,assignments:[]}};
+      if (name === 'itech_catalog_state') {
+        const printerType={recordId:'00000000-0000-4000-8000-000000000001',label:'Printer',isPrinter:true,archived:false};
+        const printers=this.workspace.printer.map(pr=>({...pr,typeId:printerType.recordId,typeLabel:printerType.label,isPrinter:true}));
+        return {data:{revision:this.revision,canManage:this.canManage,canAssign:true,ris:[],prTypes:[printerType],prs:printers,printers,assignments:[]}};
+      }
       if (name === 'itech_module_state') return {data: {revision: this.revision, canManage: this.canManage, cycles: this.cycles, testRecords: this.canManage?this.testRecords:[]}};
       if (name === 'itech_retire_test_record') {
         assert(this.canManage);

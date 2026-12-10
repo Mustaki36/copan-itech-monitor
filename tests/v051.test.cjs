@@ -77,7 +77,7 @@ assert.equal(section('printer').rows.length,1);
 for(const key of ['inspection','replacement'])assert.equal(reportCell(section(key),0,'RIS de la intervención'),'128');
 assert.equal(reportCell(section('inspection'),1,'RIS de la intervención'),'No registrado');
 assert.equal(section('assignments').rows.length,2);
-assert.equal(reportCell(section('assignments'),0,'Fecha y hora de instalación (AST)'),'No registrado');
+assert.equal(reportCell(section('assignments'),0,'Inicio de la asignación (AST)'),'No registrado');
 assert.equal(section('printerTransfers').rows.length,1);
 assert.equal(reportCell(section('printerTransfers'),0,'RIS de origen'),'128');
 assert.equal(reportCell(section('printerTransfers'),0,'RIS asignado'),'129');

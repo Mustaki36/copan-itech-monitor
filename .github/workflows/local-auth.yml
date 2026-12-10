@@ -5,6 +5,7 @@ on:
     paths:
       - 'tests/local-auth*'
       - 'db/ris-pr*.sql'
+      - 'db/pr-types*.sql'
       - 'catalog-ui.js'
       - 'db/printer-archive.sql'
       - 'db/test-record-cleanup.sql'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'db/module*.sql'
       - 'db/ris-pr*.sql'
+      - 'db/pr-types*.sql'
       - 'catalog-ui.js'
       - 'db/printer-archive.sql'
       - 'db/test-record-cleanup.sql'
