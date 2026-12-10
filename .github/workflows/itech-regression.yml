@@ -61,6 +61,10 @@ jobs:
         env:
           PGPASSWORD: local-test-only
 
+      - run: psql -h localhost -U postgres -d postgres -f tests/module-lifecycle-db.sql
+        env:
+          PGPASSWORD: local-test-only
+
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
