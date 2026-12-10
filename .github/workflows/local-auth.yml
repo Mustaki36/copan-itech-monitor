@@ -9,6 +9,10 @@ on:
     branches: [main]
     paths:
       - 'db/module*.sql'
+      - 'index.html'
+      - 'module-ui.js'
+      - 'unified.js'
+      - '.github/workflows/itech-regression.yml'
       - 'tests/local-auth-modules*'
       - '.github/workflows/local-auth.yml'
   workflow_dispatch:

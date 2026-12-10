@@ -81,7 +81,9 @@ jobs:
           createdb "$PGDATABASE"
           psql -X -v ON_ERROR_STOP=1 -f tests/module-rpc-db.sql
           bash tests/module-rpc-concurrency.sh
-          bash tests/module-release-rehearsal.sh
+          # Use the backup and restore utilities shipped with the tested PostgreSQL server.
+          docker exec -i -e PGHOST=127.0.0.1 -e PGUSER -e PGDATABASE -e PGPASSWORD \
+            "${{ job.services.postgres.id }}" bash -s < tests/module-release-rehearsal.sh
 
   browser:
     runs-on: ubuntu-24.04
