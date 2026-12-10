@@ -238,6 +238,17 @@ window.__itechModuleAPI={
   return applyInventory(request);
  }
 };
+window.__itechPMReports={
+ async execution(){
+  if(!member||navigator.onLine===false)throw Error('Conéctate para consultar el historial de mantenimiento.');
+  const sessionEpoch=epoch;
+  const {data,error}=await api.rpc('itech_pm_execution_report');
+  if(sessionEpoch!==epoch)throw Error('La sesión cambió.');
+  if(error)throw Error(error.code==='42501'?'Se requiere acceso activo a mantenimiento preventivo.':error.message);
+  if(!Number.isSafeInteger(data?.revision)||!Array.isArray(data.entries))throw Error('Historial de mantenimiento sin confirmar.');
+  return data;
+ }
+};
 window.__itechCatalogAPI={
  context:inventoryContext,
  async state(){

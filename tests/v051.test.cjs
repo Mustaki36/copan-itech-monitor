@@ -91,3 +91,20 @@ assert.equal(reportCell(legacyTransfer,0,'RIS de origen'),'128');
 assert.equal(reportCell(legacyTransfer,0,'Identificador de movimiento'),'—');
 assert.equal(reportCell(legacyTransfer,0,'Usuario que registró la asignación'),'—');
 console.log('PASS documented legacy transfers retain unknown operation ID and actor');
+
+// The PM report requires its own authorized snapshot. The master report stays available without it.
+const pmContext={...archiveContext,pmExecution:{revision:8,entries:[
+ {machine:'PR-300',printerId,plannedRis:'127',risAtEvent:'128',pmAction:'inspect',pmResult:'FAIL'},
+ {machine:'PR-300',printerId:null,plannedRis:'127',risAtEvent:null,pmAction:'start'}
+]}};
+const pmSection=buildReport(pmContext,'pmExecution').sections[0];
+assert.equal(reportCell(pmSection,0,'RIS planificado'),'127');
+assert.equal(reportCell(pmSection,0,'RIS de la intervención'),'128');
+assert.equal(reportCell(pmSection,0,'RIS actual'),'129');
+assert.equal(reportCell(pmSection,0,'Identidad permanente del PR'),printerId);
+assert.equal(reportCell(pmSection,1,'RIS de la intervención'),'No registrado');
+assert.equal(reportCell(pmSection,1,'Identidad permanente del PR'),'—');
+assert.equal(reportCell(pmSection,1,'RIS actual'),'129');
+assert.throws(()=>buildReport(archiveContext,'pmExecution'),/revisión/);
+assert(!buildReport(archiveContext,'all').sections.some(s=>s.key==='pmExecution'));
+console.log('PASS dedicated PM report distinguishes plan, intervention and current RIS; previous events and permission separation');

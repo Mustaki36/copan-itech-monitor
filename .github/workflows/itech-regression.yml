@@ -39,7 +39,7 @@ jobs:
       - run: python -m pip install --quiet cairosvg opencv-python-headless
       - run: node tests/export-qr.cjs | python tests/decode-qr.py
   database:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 9
     services:
       postgres:
@@ -88,9 +88,12 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/printer-archive-db.sql
           bash tests/printer-archive-concurrency.sh
           psql -X -v ON_ERROR_STOP=1 -f db/test-record-cleanup.sql -f tests/test-record-cleanup-db.sql
+          psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-pm-fixture.sql
           bash tests/ris-pr-release-recovery.sh
           node tests/ris-pr-catalog-db.cjs
           psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-event-history.sql
+          psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-pm-db.sql
+          psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-pm-report.sql
           # Use the backup and restore utilities shipped with the tested PostgreSQL server.
           docker exec -i -e PGHOST=127.0.0.1 -e PGUSER -e PGDATABASE -e PGPASSWORD \
             "${{ job.services.postgres.id }}" bash -s < tests/module-release-rehearsal.sh

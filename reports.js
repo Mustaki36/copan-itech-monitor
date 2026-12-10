@@ -8,6 +8,7 @@ const schema={
  inspection:{title:'Inspecciones y Estado de Módulos',sheet:'Inspecciones',cols:columns('equipment risAtEvent remaining state tech notes date recordId moduleId moduleCycleId moduleSerial updatedAt currentRis printerId')},
  inventory:{title:'Inventario de Piezas y Repuestos',sheet:'Inventario',cols:columns('part category description quantity location locker locationDetail date updatedAt stockStatus recordId')},
  replacement:{title:'Reemplazos e Instalaciones',sheet:'Reemplazos',cols:columns('equipment risAtEvent old new stockPart stockSource tech installedOn date inventoryOperationId recordId moduleId moduleSerial cycleStatus cycleEndedAt cancelKind cancelReason cancelReference cancelledAt installedAt updatedAt currentRis printerId')},
+ pmExecution:{title:'Ejecución de mantenimiento preventivo',sheet:'Ejecución PM',cols:columns('occurred_at orderId plan pmAction machine printerId plannedRis risAtEvent currentRis pmTask pmResult pmActor pmEvidence')},
  assignments:{title:'Historial de asignaciones de PR',sheet:'Asignaciones PR',cols:columns('machine printerId assignedRis startedAt endedAt observedAt assignmentStatus assignmentOrigin actor')},
  printerTransfers:{title:'Traslados de printers',sheet:'Traslados PR',cols:columns('machine printerId fromRis assignedRis startedAt actor operation_id')},
  movements:{title:'Historial de Movimientos',sheet:'Movimientos',cols:columns('occurred_at kind part location locker drawer before_qty delta after_qty actor_name reason reference revision operation_id reverse_of')}
@@ -18,6 +19,7 @@ const movementSelections={movements:['Historial consolidado','Movimientos',null]
 const movementKinds={opening:'Saldo de apertura',receive:'Recepción',withdraw:'Retiro',transfer:'Transferencia',adjust:'Ajuste físico',new:'Nueva ubicación',edit:'Corrección de datos',archive:'Archivado',reactivate:'Reactivado',reverse:'Reversión',replacement:'Retiro por reemplazo'};
 const numeric=new Set(['remaining','quantity','before_qty','delta','after_qty','revision']);
 const value=(x,k)=>{
+ if(k==='pmAction')return {start:'Inicio',inspect:'Inspección',review:'Envío a revisión',close:'Cierre'}[x[k]]||x[k];
  if(k==='printerStatus')return String(x.archived)==='true'?'Archivado':'Activo';
  if(k==='stockStatus')return String(x.archived)==='true'?'ARCHIVADA':'ACTIVA';
  if(k==='kind')return movementKinds[x[k]]||String(x[k]||'—');
@@ -34,6 +36,15 @@ const value=(x,k)=>{
 };
 function reportRows(ctx,kind){
  const printers=ctx.catalog?.printers||ctx.dataset.printer;
+ if(kind==='pmExecution'){
+  if(!Array.isArray(ctx.pmExecution?.entries)||ctx.pmExecution.revision!==ctx.revision)throw Error('La revisión de mantenimiento cambió. Vuelve a crear el reporte.');
+  const byId=new Map(printers.map(p=>[p.recordId,p]));
+  const byCode=new Map(printers.map(p=>[p.machine.trim().toUpperCase(),p]));
+  return ctx.pmExecution.entries.map(event=>{
+   const current=event.printerId?byId.get(event.printerId):byCode.get(event.machine?.trim().toUpperCase());
+   return {...event,currentRis:current?current.ris||'Sin asignar':'Sin verificar'};
+  });
+ }
  if(kind==='printer')return printers.map(p=>({...p,currentRis:p.ris,printerId:p.recordId}));
  if(kind==='assignments'||kind==='printerTransfers'){
   const intervals=ctx.catalog?.assignments;
@@ -79,7 +90,7 @@ function buildReport(ctx,selection,at=new Date().toISOString()){
   const records=ctx.movements.filter(x=>Number(x.revision)<=Number(ctx.revision)&&(!types||types.includes(x.kind)));
   title=heading;sections=[{key:'movements',title:heading,sheet,headers:cols.map(c=>c[1]),rows:records.map(x=>cols.map(c=>value(x,c[0])))}];
  }else{
-  if(selected.some(k=>!catalogSections.includes(k)&&(!categoryNames.includes(k)||!Array.isArray(ctx.dataset[k]))))throw Error('Tipo de reporte inválido');
+  if(selected.some(k=>k!=='pmExecution'&&!catalogSections.includes(k)&&(!categoryNames.includes(k)||!Array.isArray(ctx.dataset[k]))))throw Error('Tipo de reporte inválido');
   title=selection==='all'?'Reporte Maestro':schema[selection].title;
   sections=selected.map(k=>({key:k,title:schema[k].title,sheet:schema[k].sheet,headers:schema[k].cols.map(c=>c[1]),rows:reportRows(ctx,k).map(r=>schema[k].cols.map(c=>value(r,c[0])))}));
   if(selection==='all'&&Array.isArray(ctx.movements)){const m=buildReport(ctx,'movements',at);sections.push(...m.sections)}
@@ -153,6 +164,10 @@ $('create-report').onclick=async()=>{
  btn.disabled=true;status.textContent='Consultando revisión confirmada…';
  try{
   const ctx=context();if(!ctx)throw Error('Inicia sesión y espera la confirmación de los cambios antes de generar el reporte.');
+  if(selection==='pmExecution'){
+   ctx.pmExecution=await window.__itechPMReports.execution();
+   if(ticket!==reportTicket||context()?.owner!==ctx.owner)return;
+  }
   if(['all','assignments','printerTransfers'].includes(selection)){
    ctx.catalog=await window.__itechCatalogAPI.state();
    if(ticket!==reportTicket||context()?.owner!==ctx.owner)return;
