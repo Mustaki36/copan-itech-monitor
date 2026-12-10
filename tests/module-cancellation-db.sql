@@ -22,6 +22,8 @@ declare a uuid:='00000000-0000-4000-8000-000000000002'; b uuid:='00000000-0000-4
 begin
  begin perform itech_private.cancel_replacement_candidate(a,op,'documentary','QA',null); raise exception 'unauthorized accepted'; exception when insufficient_privilege then null; end;
  perform set_config('qa.actor','00000000-0000-4000-8000-000000000001',true);
+ begin perform itech_private.cancel_replacement_candidate(a,op,'documentary','QA',null); raise exception 'ordinary member accepted'; exception when insufficient_privilege then null; end;
+ insert into itech_private.lifecycle_supervisor_candidate values('00000000-0000-4000-8000-000000000001');
  r:=itech_private.cancel_replacement_candidate(a,op,'documentary','QA',null);
  if (select count(*) from public.qa_returns)<>0 then raise exception 'documentary altered stock'; end if;
  r:=itech_private.cancel_replacement_candidate(a,op,'documentary','QA',null);
