@@ -42,3 +42,18 @@ assert.equal(buildReport(moveCtx,'transfers').sections[0].rows.length,1);
 assert.equal(buildReport(moveCtx,'all').sections.length,5);
 assert(workbook(movementReport).length>1000);assert(!sheetXml(movementReport.sections[0],movementReport).includes('<f>'));
 console.log('PASS: movement report filters, immutable confirmed revision and XLSX.');
+
+const moduleFixture = {
+ ...fixture, dataset: {...fixture.dataset, replacement: [{recordId:'cycle',equipment:'QA-01'}]},
+ moduleState: {revision:7, cycles:[{cycleId:'cycle',serial:'QA-SERIAL-42',status:'voided',
+   cancellation:{kind:'physical_return',reason:'Unidad devuelta',reference:'QA-RET',at:'2026-12-01T16:00:00Z'}}]}
+};
+for(const selection of ['all','replacement']){
+ const section=buildReport(moduleFixture,selection).sections.find(x=>x.key==='replacement');
+ const cell = name => section.rows[0][section.headers.indexOf(name)];
+ assert.equal(cell('Serie del módulo'),'QA-SERIAL-42');
+ assert.equal(cell('Estado del ciclo'),'Anulado');
+ assert.equal(cell('Tipo de anulación'),'Devolución física');
+ assert.equal(cell('Referencia de anulación'),'QA-RET');
+}
+console.log('PASS serialized module and cancellation disposition in master and replacement reports.');

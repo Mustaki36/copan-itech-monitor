@@ -10,9 +10,12 @@ class Node {
 const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id)};
 const document={getElementById:get,createElement:t=>new Node(t)};
 let state=null;
-const window={__itechInventoryAPI:{context:()=>state}};
+const listeners=new Map();
+const window={__itechInventoryAPI:{context:()=>state},addEventListener(type,handler){assert.equal(typeof handler,'function');listeners.set(type,handler)}};
 const sandbox={document,window,Option:function(text,value){this.tag='option';this.textContent=text;this.value=value},setInterval:()=>0,render:()=>{}};
 vm.runInNewContext(fs.readFileSync('inventory.js','utf8'),sandbox);
+assert.equal(typeof listeners.get('itech-storage-changed'),'function');
+listeners.get('itech-storage-changed')();
 const add=get('imc-add'),receive=add.afterNode;
 assert.match(add.textContent,/Registrar nueva pieza/);assert.equal(receive.textContent,'Recibir mercancía');assert.equal(receive.disabled,true);
 state={inventory:[{recordId:'a',part:'QA-1',quantity:3,location:'QA'},{recordId:'b',part:'QA-2',quantity:0,location:'QA',archived:true}]};

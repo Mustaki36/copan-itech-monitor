@@ -5,6 +5,16 @@ on:
     paths:
       - 'tests/local-auth*'
       - '.github/workflows/local-auth.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'db/module*.sql'
+      - 'index.html'
+      - 'module-ui.js'
+      - 'unified.js'
+      - '.github/workflows/itech-regression.yml'
+      - 'tests/local-auth-modules*'
+      - '.github/workflows/local-auth.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,6 +53,8 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -c "select case when count(*)=1 and min(payload->>'quantity')='8' then 'PASS persisted individual record' else 'FAIL' end from itech_private.workspace_records where kind='inventory' and not retired;" | grep -F 'PASS persisted individual record'
           psql "$DB_URL" -v ON_ERROR_STOP=1 -1 -f tests/local-auth-v053.sql
           node tests/local-auth-v053.cjs
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/local-auth-modules.sql
+          node tests/local-auth-modules.cjs
       - name: Realtime diagnostics
         if: failure()
         run: |

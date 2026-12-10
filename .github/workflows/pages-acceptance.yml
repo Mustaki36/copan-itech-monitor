@@ -8,26 +8,27 @@ permissions:
 jobs:
   public:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
-      - name: Verify public deployment
+      - uses: actions/checkout@v4
+      - name: Compare the published application with this commit
         shell: bash
+        env:
+          PAGES_BASE_URL: https://mustaki36.github.io/copan-itech-monitor
         run: |
           set -euo pipefail
-          base=https://mustaki36.github.io/copan-itech-monitor
+          files=(index.html sw.js unified.js inventory.js reports.js module-ui.js storage.js categories.js physical-qa.html qr-local.js data/storage-locations.json)
           for attempt in {1..12}; do
-            if curl -fsSL --max-time 15 "$base/?v=0609" -o index.html && grep -q 'storage.js?v=0606' index.html && grep -q 'inventory.js?v=0609' index.html && curl -fsSL --max-time 15 "$base/sw.js?v=0609" -o sw.js && grep -q 'itech-v0609-dev' sw.js; then
-              curl -fsSL "$base/storage.js?v=0606" -o storage.js
-              curl -fsSL "$base/qr-local.js?v=0605" -o qr-local.js
-              grep -q 'storage-detail' storage.js
-              grep -q 'StorageQR' qr-local.js
-              curl -fsSL "$base/inventory.js?v=0609" -o inventory.js
-              grep -q 'Registrar nueva pieza' inventory.js
-              grep -q 'Recibir mercancía' inventory.js
-              node --check inventory.js
-              if ! curl -fsSL --max-time 15 "$base/physical-qa.html?v=2" -o physical-qa.html || ! grep -q "Guardado bloqueado" physical-qa.html; then sleep 15; continue; fi
-              echo "PASS public physical QA recovery guard"
-              echo "PASS public HTML, cache 0609, inventory controls and Storage assets"
+            matched=true
+            for file in "${files[@]}"; do
+              if ! curl -fsSL --max-time 15 "$PAGES_BASE_URL/$file?release=$GITHUB_SHA" -o "$RUNNER_TEMP/itech-pages-check" || ! cmp -s "$file" "$RUNNER_TEMP/itech-pages-check"; then
+                echo "Waiting for $file from $GITHUB_SHA"
+                matched=false
+                break
+              fi
+            done
+            if [[ "$matched" == true ]]; then
+              echo "PASS public HTML, service worker, physical QA, catalog and application scripts match $GITHUB_SHA"
               exit 0
             fi
             sleep 15
