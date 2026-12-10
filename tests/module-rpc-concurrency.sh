@@ -57,7 +57,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
 do $$ declare r jsonb; begin
   select x into strict r from jsonb_array_elements(public.itech_module_state()->'cycles') x
-    where x->>'printer'='QA-PR-2' and x->>'serial'='QA-SERIAL-A';
+    where x#>>'{cancellation,operationId}'='55555555-5555-4555-8555-555555555555';
   if r->>'status' is distinct from 'voided' or r#>>'{cancellation,kind}' is distinct from 'physical_return'
      or r#>>'{cancellation,reference}' is distinct from 'QA-RECEIPT-1' then raise exception 'Invalid durable cancellation: %',r; end if;
 end $$;

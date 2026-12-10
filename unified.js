@@ -131,7 +131,9 @@ function inventoryContext(){
 function moduleCall(request, id) {
  const {cycleId, serial, installedAt, endedAt} = request;
  switch (request.action) {
+  case 'retire_test': return ['itech_retire_test_record',{p_operation:id,p_kind:request.kind,p_id:request.recordId,p_reason:request.reason}];
   case 'module_link': return ['itech_module_link',{p_cycle:cycleId,p_serial:serial,p_installed_at:installedAt}];
+  case 'printer_archive': return ['itech_printer_archive',{p_operation:id,p_printer:request.printerId,p_archived:request.archived,p_expected:request.revision}];
   case 'module_end': return ['itech_module_end',{p_cycle:cycleId,p_ended_at:endedAt}];
   case 'module_cancel': return ['itech_module_cancel',{p_id:cycleId,p_operation:id,p_kind:request.kind,p_reason:request.reason,p_reference:request.reference}];
   case 'module_replace': return ['itech_module_replace',{p_operation:id,p_request:request.movement,p_serial:serial,p_installed_at:installedAt,p_previous_cycle:request.previousCycle}];
@@ -140,7 +142,9 @@ function moduleCall(request, id) {
 }
 function confirmedModuleResult(request, result, id) {
  if (!result) return false;
+ if (request.action==='retire_test') return result.operationId===id && result.recordId===request.recordId && result.kind===request.kind && Number.isSafeInteger(result.revision) && ['retired','archived_stock','documentary_cancellation'].includes(result.effect);
  if (request.action==='module_cancel') return result.replacementId===request.cycleId && typeof result.duplicate==='boolean';
+ if (request.action==='printer_archive') return result.operationId===id && result.printerId===request.printerId && result.archived===request.archived && result.revision===request.revision+1;
  if (request.action==='module_replace') return result.operationId===id && !!result.replacementId && !!result.moduleId && Array.isArray(result.balances) && Number.isSafeInteger(Number(result.revision));
  return result.cycleId===request.cycleId && !!result.moduleId;
 }
@@ -228,6 +232,7 @@ window.__itechModuleAPI={
   return applyInventory(request);
  }
 };
+window.__itechPrinterArchive=(printerId,archived)=>applyInventory({action:'printer_archive',printerId,archived,revision:rev});
 window.__itechStorageAPI={
  async list(){if(!member)throw Error('Inicia sesión');const e=epoch;const r=await api.from('itech_storage_locations').select('*').order('module').order('slot');if(e!==epoch)throw Error('Sesión modificada');if(r.error)throw r.error;return r.data},
  async mutate(id,expected,data){if(!member||navigator.onLine===false)throw Error('Sesión o conexión no disponible');const e=epoch;const r=await api.rpc('itech_storage_mutate',{p_id:id,p_expected:expected,p_data:data});if(e!==epoch)throw Error('Sesión modificada');if(r.error)throw r.error;return r.data}
@@ -250,7 +255,7 @@ function showImport(){
  if(importBox.hidden)return;
  const h=document.createElement('h3');h.textContent='Migración de registros locales';
  const p=document.createElement('p');p.textContent='Encontré '+count+' registros guardados en este dispositivo. Verifica que sean registros reales antes de enviarlos al inventario compartido.';
- const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Revisar registros antes de importar';preview.append(summary);for(const k of FIELDS){const title=document.createElement('h4');title.textContent=k+' ('+d[k].length+')';preview.append(title);for(const item of d[k]){const p=document.createElement('p');p.textContent=formatRecord(item);preview.append(p)}}const b=document.createElement('button');b.textContent='Importar '+count+' registros';
+ const preview=document.createElement('details');const summary=document.createElement('summary');summary.textContent='Revisar registros antes de importar';preview.append(summary);for(const k of FIELDS){const title=document.createElement('h4');title.textContent=window.itechRecordFields.sections[k]+' ('+d[k].length+')';preview.append(title);for(const item of d[k]){const p=document.createElement('p');p.textContent=formatRecord(item);preview.append(p)}}const b=document.createElement('button');b.textContent='Importar '+count+' registros';
  b.onclick=()=>{if(pending||frozen)return;if(!confirm('¿Estos '+count+' registros son reales y autorizas migrarlos al inventario compartido?'))return;try{const candidate=ensureIds(clone(d));syncSave(clone(candidate));db=candidate;render();importBox.hidden=true}catch(e){report('Migración no enviada: '+e.message,'error')}};
  const e=document.createElement('button');e.textContent='Descargar copia local';e.onclick=()=>exportFile(d,'ITM-RESPALDO-LOCAL.json');
  importBox.append(h,p,preview,b,e);

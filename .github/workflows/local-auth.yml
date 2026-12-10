@@ -4,11 +4,15 @@ on:
     branches: [main]
     paths:
       - 'tests/local-auth*'
+      - 'db/printer-archive.sql'
+      - 'db/test-record-cleanup.sql'
       - '.github/workflows/local-auth.yml'
   pull_request:
     branches: [main]
     paths:
       - 'db/module*.sql'
+      - 'db/printer-archive.sql'
+      - 'db/test-record-cleanup.sql'
       - 'index.html'
       - 'module-ui.js'
       - 'unified.js'

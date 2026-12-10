@@ -46,3 +46,20 @@ Field handoff: open https://mustaki36.github.io/copan-itech-monitor/physical-qa.
 Para operar una instalación se registra la serie física, el SP de origen, el PR y la fecha y hora reales en Puerto Rico. El sistema conserva el RIS de la intervención y permite identificar ciclos históricos cuando existen los datos verificables. Una anulación documental conserva el saldo. Una devolución física requiere motivo y referencia, registra la compensación y conserva el retiro original. Ambos tratamientos dejan trazabilidad en el historial y en el reporte.
 
 La [guía de publicación y recuperación](MODULE-RELEASE.md) identifica el contrato compatible y el orden de habilitación. La aceptación operacional permanece abierta hasta incorporar las evidencias físicas y la firma especificadas arriba.
+
+## AUD-001 a AUD-006 | v0.02.2-dev | 10 de diciembre de 2026
+
+La orden del CEO autoriza la publicación técnica con la aceptación de planta diferida. El [PR #12](https://github.com/Mustaki36/copan-itech-monitor/pull/12) identifica el candidato y las pruebas. El [Issue #11](https://github.com/Mustaki36/copan-itech-monitor/issues/11) registra el SHA publicado, el dictamen y la comprobación de Pages.
+
+| Alcance | Evidencia y comportamiento verificable |
+| --- | --- |
+| AUD-001 | El supervisor puede archivar y reactivar un PR. El servidor conserva su historial y rechaza nuevas intervenciones mientras está archivado. La baja individual de una prueba exige coincidencia con la copia autorizada, motivo y recibo. Un saldo de prueba se ajusta y archiva con movimientos trazables. Un reemplazo vinculado se anula documentalmente cuando procede. |
+| AUD-002 | La asignación nominal se conserva en el servidor. Las pruebas distinguen supervisor, miembro lector y usuario ajeno. |
+| AUD-003 | Se prueba el vínculo de un ciclo histórico con una serie existente, el reintento de la operación y la reinstalación de la misma unidad. Una segunda sesión comprueba la revisión y la identidad guardadas. |
+| AUD-004 a AUD-006 | El formulario móvil mantiene el campo de hora dentro de la pantalla. Las tarjetas resumen el reemplazo y permiten consultar el detalle. La interfaz y los reportes comparten las etiquetas de PR, RIS, SP, serie, fechas y estado. |
+
+### Respaldo aplicado al alcance intervenido
+
+Antes de la intervención se creó el esquema privado `itech_backup_0022` con copias de solo acceso administrativo de las ocho tablas de datos afectadas y definiciones anteriores de funciones y triggers. Se reconstruyeron las ocho tablas en un PostgreSQL separado y se compararon sus huellas con el manifiesto. El respaldo comprende el workspace, sus registros individuales, los libros de inventario y el ciclo de módulos. En una recuperación se debe conciliar todo movimiento posterior a la captura. El procedimiento reproducible está en [release-0022-checkpoint.sql](../db/release-0022-checkpoint.sql). El respaldo integral del servicio y de Auth requiere evidencia independiente.
+
+Continúan diferidos el escaneo físico de las 70 etiquetas y las tres ubicaciones fuera de servicio, la comprobación en dos dispositivos y cuentas autorizadas, la apertura en Excel de escritorio y la firma independiente.

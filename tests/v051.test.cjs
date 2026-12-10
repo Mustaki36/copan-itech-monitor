@@ -22,7 +22,7 @@ assert.equal(model.sections.length,4);assert.equal(model.sections[1].rows[0][2],
 assert.equal(view.getUint32(0,true),0x04034b50);assert.equal(view.getUint32(bytes.length-22,true),0x06054b50);assert.equal(view.getUint16(bytes.length-12,true),9);
 assert(sheetXml(model.sections[0],model).includes('=1+1'));assert(!sheetXml(model.sections[0],model).includes('<f>'));
 let pos=0,count=0;while(view.getUint32(pos,true)===0x04034b50){const size=view.getUint32(pos+18,true),nl=view.getUint16(pos+26,true),start=pos+30+nl;assert.equal(crc32(bytes.slice(start,start+size)),view.getUint32(pos+14,true));pos=start+size;count++}assert.equal(count,9);
-const single=buildReport(fixture,'inventory');assert.equal(single.sections.length,1);const quantityColumn=single.sections[0].headers.indexOf('Cantidad Disponible');assert.ok(quantityColumn>=0);assert.equal(single.sections[0].rows[0][quantityColumn],3);
+const single=buildReport(fixture,'inventory');assert.equal(single.sections.length,1);const quantityColumn=single.sections[0].headers.indexOf('Cantidad disponible');assert.ok(quantityColumn>=0);assert.equal(single.sections[0].rows[0][quantityColumn],3);
 console.log('PASS: syntax, version, two simulated clients, deferred refresh, stable IDs, Excel ZIP/CRC, numeric cells, formula safety and report selection.');
 
 const compact=new Function(code.slice(code.indexOf('function compactState('),code.indexOf('function report(message,mode)'))+'return compactState;')();

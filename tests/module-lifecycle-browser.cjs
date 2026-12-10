@@ -78,6 +78,7 @@ function createFixture() {
   const history = {
     recordId: historicalId, equipment: printer, risAtEvent: ris, installedOn: '2026-01-01',
     stockPart: part, old: 'anterior', new: 'histórico', tech: 'QA',
+    date: '2026-01-01T13:00:00Z', updatedAt: '2026-01-01T14:00:00Z',
     inventoryOperationId: randomUUID()
   };
   return {
@@ -86,10 +87,29 @@ function createFixture() {
       inventory: [{recordId: stockId, part, quantity: 8, location: 'QA', locationDetail: '1'}],
       inspection: [], replacement: [history]
     },
-    canManage: true, revision: 1, calls: [],
+    canManage: true, revision: 1, calls: [], testRecords: [{kind:'inventory',recordId:stockId}],
     cycles: [{cycleId: historicalId, moduleId: null, serial: null, part, printer, risAtEvent: ris, installedAt: null, endedAt: null, status: 'unverified', cancellation: null}],
     rpc(name, params) {
-      if (name === 'itech_module_state') return {data: {revision: this.revision, canManage: this.canManage, cycles: this.cycles}};
+      if (name === 'itech_module_state') return {data: {revision: this.revision, canManage: this.canManage, cycles: this.cycles, testRecords: this.canManage?this.testRecords:[]}};
+      if (name === 'itech_retire_test_record') {
+        assert(this.canManage);
+        assert.equal(params.p_kind,'inventory');
+        assert.equal(params.p_id,stockId);
+        assert.equal(params.p_reason,'QA del manifiesto');
+        assert.equal(this.testRecords.length,1);
+        this.testRecords=[];
+        Object.assign(this.workspace.inventory[0],{quantity:'0',archived:true});
+        return {data:{operationId:params.p_operation,recordId:stockId,kind:'inventory',
+          effect:'archived_stock',revision:++this.revision,duplicate:false}};
+      }
+      if (name === 'itech_printer_archive') {
+        assert(this.canManage);
+        assert.equal(params.p_expected,this.revision);
+        const row=this.workspace.printer.find(pr => pr.recordId===params.p_printer);
+        assert(row);
+        row.archived=params.p_archived;
+        return {data:{operationId:params.p_operation,printerId:row.recordId,archived:row.archived,revision:++this.revision}};
+      }
       if (name === 'itech_inventory_history') return {data: {rows: []}};
       this.calls.push({name, params});
       const p = params;
@@ -149,8 +169,34 @@ async function exercise(page, fixture) {
   const action = page.locator('#module-action');
   const replace = page.locator('#replacement');
   const records = page.locator('#editable-replacement');
-  const historicCard = records.locator('div').filter({has: page.getByText(/Módulo Instalado: histórico/)});
+  const cardOn = date => records.locator(':scope > div').filter({
+    has: page.locator('details > summary').filter({hasText: date})
+  });
+  const historicCard = cardOn('2026-01-01');
   await list.getByText(/Identidad pendiente/).waitFor();
+  const summary = historicCard.locator('details').first();
+  assert.equal(await summary.evaluate(d => d.open), false);
+  assert.match(await summary.locator('summary').innerText(), /QA-PR-017.*QA-RIS-117.*QA-SP-200/);
+  await summary.locator('summary').click();
+  await summary.getByText(/Módulo instalado: histórico/).waitFor();
+  const fullRecord = await summary.innerText();
+  for (const caption of ['Fecha de registro:', 'Última actualización:', 'Identificador de movimiento:']) {
+    assert(fullRecord.includes(caption), caption);
+  }
+  assert.doesNotMatch(fullRecord, /\b(Date|UpdateAT|Inventory Operation Id)\s*:/i);
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({width, height: 844});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    for (const input of ['installedOn', 'installedTime']) {
+      const contained = await replace.locator('[name=' + input + ']').evaluate(el => {
+        const field = el.getBoundingClientRect(), label = el.closest('label').getBoundingClientRect();
+        return field.width > 0 && field.left >= label.left - 1 && field.right <= label.right + 1;
+      });
+      assert(contained, input + ' outside label at ' + width + 'px');
+    }
+  }
+  await summary.locator('summary').click();
+  await page.setViewportSize({width: 390, height: 844});
   await historicCard.getByRole('button', {name: 'Vincular serie física'}).click();
   await action.locator('[name=serial]').fill('QA-OLD-100');
   await action.locator('[name=time]').fill('08:00');
@@ -197,7 +243,7 @@ async function exercise(page, fixture) {
   assert.equal(fixture.workspace.inspection[0].moduleSerial, serial);
 
   await openPanel(page, 'replacement');
-  const moduleCard = records.locator('div').filter({has: page.getByText(/Módulo Instalado: Módulo de prueba/)});
+  const moduleCard = cardOn(day);
   await list.getByText(/Vida restante 74%/).waitFor();
   await moduleCard.getByRole('button', {name: 'Anular reemplazo'}).click();
   await action.locator('[name=kind]').selectOption('physical_return');
@@ -239,12 +285,50 @@ async function exercise(page, fixture) {
   assert.equal(fixture.workspace.inventory[0].quantity, 8);
   assert.equal(fixture.workspace.replacement.length, 2);
 
+  await openPanel(page, 'printer');
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', {name:'Archivar equipo',exact:true}).click();
+  await page.getByRole('button', {name:'Reactivar equipo',exact:true}).waitFor();
+  assert.equal(fixture.workspace.printer[0].archived,true);
+  await page.reload();
+  await openPanel(page, 'printer');
+  const reactivate=page.getByRole('button', {name:'Reactivar equipo',exact:true});
+  await reactivate.waitFor();
+  for (const section of ['inspection','replacement']) {
+    assert.equal(await page.locator('#'+section+' [name=equipment] option[value="'+printer+'"]').count(),0);
+  }
+  page.once('dialog', dialog => dialog.accept());
+  await reactivate.click();
+  await page.getByRole('button', {name:'Archivar equipo',exact:true}).waitFor();
+  for (const section of ['inspection','replacement']) {
+    assert.equal(await page.locator('#'+section+' [name=equipment] option[value="'+printer+'"]').count(),1);
+  }
+  await openPanel(page,'inventory');
+  await page.locator('#imc-list summary').filter({hasText:'Más opciones'}).click();
+  const retire=page.locator('#imc-list').getByRole('button',{name:'Eliminar registro de prueba'});
+  await retire.waitFor();
+  await page.evaluate(()=>window.__itechInventoryRefresh());
+  assert(await retire.isVisible(),'Inventory refresh collapsed the open actions');
+  page.once('dialog',dialog=>dialog.dismiss());
+  await retire.click();
+  assert.equal(fixture.testRecords.length,1);
+  const confirmRetirement=async dialog=>{
+    if(dialog.type()==='prompt')await dialog.accept('QA del manifiesto');
+    else {assert.match(dialog.message(),/saldo de prueba de 8/);await dialog.accept()}
+  };
+  page.on('dialog',confirmRetirement);
+  await retire.click();
+  await page.locator('#imc-info').getByText(/Baja de prueba confirmada/).waitFor();
+  page.off('dialog',confirmRetirement);
+  assert.equal(fixture.workspace.inventory[0].archived,true);
+  assert.equal(await page.locator('#imc-total').textContent(),'0');
   fixture.canManage = false;
   await page.reload();
   await openPanel(page, 'replacement');
   await page.locator('#module-status').getByText(/supervisor/).waitFor();
   assert(await replace.getByRole('button', {name: /Guardar Reemplazo/i}).isDisabled());
   assert(await list.getByText(new RegExp(serial)).isVisible());
+  assert.equal(await page.locator('#editable-printer button').filter({hasText:'Archivar equipo'}).count(),0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
 }
 
@@ -268,7 +352,7 @@ async function exercise(page, fixture) {
       throw error;
     }
     assert.deepEqual(errors, []);
-    console.log('PASS Chromium: historical identity, closure, serialized installation, linked reading, cancellation confirmation, durable retry and read-only permissions (synthetic SDK).');
+    console.log('PASS Chromium: 320/390/768px replacement controls and cards, field vocabulary, linked installation and reading, cancellation retry, printer archive/reactivation, controlled test retirement and permissions (synthetic SDK).');
   } finally {
     await browser.close();
   }
