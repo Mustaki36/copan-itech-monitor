@@ -65,6 +65,12 @@ jobs:
         env:
           PGPASSWORD: local-test-only
 
+      - run: |
+          createdb -h localhost -U postgres lifecycle_qa
+          psql -h localhost -U postgres -d lifecycle_qa -f tests/module-cancellation-db.sql
+        env:
+          PGPASSWORD: local-test-only
+
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
