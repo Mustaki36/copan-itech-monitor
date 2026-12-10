@@ -3,7 +3,10 @@
   'use strict';
   const fields = {
     machine: 'Printer (PR)', equipment: 'Printer (PR)', ris: 'RIS',
-    risAtEvent: 'RIS de la intervención', model: 'Modelo', serial: 'Número de serie',
+    risAtEvent: 'RIS de la intervención', currentRis: 'RIS actual', printerId: 'Identidad permanente del PR',
+    fromRis: 'RIS de origen', assignedRis: 'RIS asignado', startedAt: 'Fecha y hora de instalación (AST)',
+    endedAt: 'Fin de la asignación (AST)', observedAt: 'Asignación constatada (AST)', actor: 'Usuario que registró la asignación',
+    assignmentOrigin: 'Origen de la asignación', assignmentStatus: 'Estado de asignación', model: 'Modelo', serial: 'Número de serie',
     part: 'SP / Número de parte', category: 'Categoría', categoryId: 'Identificador de categoría',
     description: 'Descripción', quantity: 'Cantidad disponible', location: 'Ubicación del SP',
     locationDetail: 'Número de gaveta', drawer: 'Número de gaveta', locker: 'Locker',

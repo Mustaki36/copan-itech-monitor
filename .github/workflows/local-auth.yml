@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'tests/local-auth*'
+      - 'db/ris-pr*.sql'
+      - 'catalog-ui.js'
       - 'db/printer-archive.sql'
       - 'db/test-record-cleanup.sql'
       - '.github/workflows/local-auth.yml'
@@ -11,13 +13,15 @@ on:
     branches: [main]
     paths:
       - 'db/module*.sql'
+      - 'db/ris-pr*.sql'
+      - 'catalog-ui.js'
       - 'db/printer-archive.sql'
       - 'db/test-record-cleanup.sql'
       - 'index.html'
       - 'module-ui.js'
       - 'unified.js'
       - '.github/workflows/itech-regression.yml'
-      - 'tests/local-auth-modules*'
+      - 'tests/local-auth*'
       - '.github/workflows/local-auth.yml'
   workflow_dispatch:
 permissions:
@@ -59,6 +63,8 @@ jobs:
           node tests/local-auth-v053.cjs
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/local-auth-modules.sql
           node tests/local-auth-modules.cjs
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/local-auth-catalog.sql
+          node tests/local-auth-catalog.cjs
       - name: Realtime diagnostics
         if: failure()
         run: |
