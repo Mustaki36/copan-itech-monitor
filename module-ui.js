@@ -106,7 +106,7 @@
     ' · '+row.cancellation.reason+(row.cancellation.reference?' · Ref. '+row.cancellation.reference:'')+' · '+date(row.cancellation.at)));
    const detail=element('details');
    detail.append(element('summary','Identificadores y responsables'));
-   for(const [name,value] of [['ID de ciclo',row.cycleId],['ID de módulo',row.moduleId],['Vínculo registrado por',row.linkedBy],
+   for(const [name,value] of [[window.itechRecordFields.label('moduleCycleId'),row.cycleId],[window.itechRecordFields.label('moduleId'),row.moduleId],['Vínculo registrado por',row.linkedBy],
       ['Retiro registrado por',row.endedBy],['Anulación registrada por',row.cancellation?.actor],['Operación de anulación',row.cancellation?.operationId]]){
     if(value) detail.append(element('p',name+' · '+value));
    }
@@ -127,7 +127,7 @@
   try {
    const next=await window.__itechModuleAPI.state();
    if (requestTicket!==ticket || owner!==context()?.owner) return;
-   const changed=state?.revision!==next.revision || state?.canManage!==next.canManage;
+   const changed=state?.revision!==next.revision || state?.canManage!==next.canManage || JSON.stringify(state?.testRecords)!==JSON.stringify(next.testRecords);
    state=next;
    cycles=new Map(next.cycles.map(row=>[row.cycleId,row]));
    status.textContent=state.canManage?'':'Consulta de módulos. Se requiere un supervisor autorizado para modificar instalaciones.';
@@ -198,7 +198,7 @@
   form.append(element('h4',heading+' · '+record.equipment),element('p',[record.stockPart,row?.serial,record.installedOn].filter(Boolean).join(' · ')));
   if(action==='module_link'){
    field('serial','Serie física verificada','text').maxLength=200;
-   field('time','Hora real de instalación (Puerto Rico)','time');
+   field('time',window.itechRecordFields.label('installedTime'),'time');
   } else if(action==='module_end'){
    field('date','Fecha de retiro','date');
    field('time','Hora de retiro (Puerto Rico)','time');
@@ -270,7 +270,30 @@
    cycles.get(row.moduleCycleId)?.status==='installed' : !trackedPrinters.has(row.equipment));
   return {...db,replacement,inspection};
  }
- window.__itechModuleUI={notice,replace,inspection,controls,card,refresh,session,editing:editLegacy,healthData,
+ function cleanupControl(parent,kind,item,feedback) {
+  if(!current() || !state.canManage || !state.testRecords?.some(r=>r.kind===kind && r.recordId===item.recordId))return;
+  const label=item.part||item.equipment||item.machine||item.recordId;
+  const effect=kind==='inventory'?'Se dará de baja el saldo de prueba de '+item.quantity+' y se archivará esta fila. El historial se conserva.':
+   kind==='replacement'&&(item.inventoryOperationId||cycles.get(item.recordId)?.moduleId)?'Se registrará una anulación documental. El saldo se conserva.':
+   'Se retirará únicamente el registro seleccionado y se guardará una copia para auditoría.';
+  const btn=addButton(parent,'Eliminar registro de prueba',async()=>{
+   const selectedOwner=owner;
+   try{
+    writable();
+    const reason=prompt('Motivo de la baja documental de '+label+' (máximo 160 caracteres):');
+    if(reason===null)return;
+    const detail=reason.trim();
+    if(!detail||detail.length>160)throw Error('Escribe un motivo de 1 a 160 caracteres.');
+    if(!confirm(label+' · '+effect+' ¿Confirmas la baja por «'+detail+'»?'))return;
+    btn.disabled=true;
+    const response=await window.__itechModuleAPI.mutate({action:'retire_test',kind,recordId:item.recordId,reason:detail});
+    if(selectedOwner===context()?.owner)feedback.textContent='Baja de prueba confirmada · Recibo '+response.result.operationId;
+   }catch(err){if(selectedOwner===context()?.owner)feedback.textContent=err.message}
+   finally{btn.disabled=false}
+  });
+ }
+ window.__itechModuleUI={cleanupControl,notice,replace,inspection,controls,card,refresh,session,editing:editLegacy,healthData,
+  canManage:()=>current() && owner===context()?.owner && state.canManage,
   protectedCycle:id=>cycles.has(id)&&cycles.get(id).status!=='unverified',
   calendarEligible(record){
    if(!current())return false;

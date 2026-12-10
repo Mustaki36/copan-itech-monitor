@@ -93,7 +93,7 @@ do $test$
 declare
   op uuid:=gen_random_uuid(); cancel_op uuid:=gen_random_uuid(); cycle uuid; first_cycle uuid;
   req jsonb:=pg_temp.request_for('QA-PR-1','2025-01-01');
-  legacy uuid; reading jsonb;
+  legacy uuid; historical_asset uuid; before_link_revision bigint; reading jsonb;
   placed timestamptz:='2025-01-01 12:00-04'; r jsonb; state jsonb; snapshot jsonb;
 begin
   if public.itech_module_state()->>'canManage' is distinct from 'true' then raise exception 'Missing supervisor capability'; end if;
@@ -106,7 +106,15 @@ begin
   perform public.itech_module_end(legacy,'2000-01-02 12:00-04');
   select (row_data->>'recordId')::uuid into strict legacy from public.itech_workspace w,
     lateral jsonb_array_elements(w.dataset->'replacement') row_data where row_data->>'inventoryOperationId'='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  perform public.itech_module_link(legacy,'QA-PRIOR-LEDGER','2001-01-01 12:00-04');
+  select revision into strict before_link_revision from public.itech_workspace where id='main';
+  r:=public.itech_module_link(legacy,'QA-SERIAL-A','2001-01-01 12:00-04');
+  historical_asset:=(r->>'moduleId')::uuid;
+  if historical_asset is null then raise exception 'Historical identity missing'; end if;
+  r:=public.itech_module_link(legacy,'QA-SERIAL-A','2001-01-01 12:00-04');
+  if (r->>'moduleId')::uuid is distinct from historical_asset or r->>'duplicate' is distinct from 'true'
+    or (select revision from public.itech_workspace where id='main') is distinct from before_link_revision+1 then
+    raise exception 'Historical retry changed identity or revision';
+  end if;
   perform public.itech_module_end(legacy,'2001-01-02 12:00-04');
   perform set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',true);
   begin
@@ -116,7 +124,7 @@ begin
   perform set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
   r:=public.itech_module_replace(op,req,'QA-SERIAL-A',placed,null);
   first_cycle:=(r->>'replacementId')::uuid;
-  if first_cycle is null or r->>'moduleId' is null or (r#>>'{balances,0,after}')::int is distinct from 4 then
+  if first_cycle is null or (r->>'moduleId')::uuid is distinct from historical_asset or (r#>>'{balances,0,after}')::int is distinct from 4 then
     raise exception 'Installation and real stock decrement mismatch: %',r;
   end if;
   r:=public.itech_module_replace(op,req,'QA-SERIAL-A',placed,null);

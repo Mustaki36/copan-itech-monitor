@@ -37,8 +37,13 @@ function resetPanels(){formState=null;editor.replaceChildren();editor.hidden=tru
 function contextStock(id,c=ctx()){return c?.inventory.find(x=>x.recordId===id)||null}
 function allowed(c){return !!c&&!c.busy&&!c.pending&&!c.invalidJournal&&!submitting}
 function addAction(parent,caption,fn,c,style=''){const b=button(caption,fn,style);b.disabled=!allowed(c);parent.append(b);return b}
+let renderedOwner=null;
 function renderInventory(){
- const c=ctx();root.replaceChildren();
+ const c=ctx();
+ const expanded=new Set(c && c.owner===renderedOwner
+  ? Array.from(root.querySelectorAll('details[open][data-disclosure]'),d=>d.dataset.disclosure) : []);
+ renderedOwner=c?.owner??null;
+ root.replaceChildren();
  if(!c){$('imc-total').textContent='—';$('imc-locations').textContent='—';add.disabled=true;receiveEntry.disabled=true;recover.hidden=true;return}
  refreshStorageFilter(c);const active=c.inventory.filter(x=>!isArchived(x));
  $('imc-total').textContent=String(active.reduce((n,x)=>n+Number(x.quantity||0),0));
@@ -59,20 +64,21 @@ function renderInventory(){
   else addAction(actions,'＋ Recibir piezas',()=>openForm('receive',x),c,'imc-primary');
   const hist=button('Movimientos',()=>openHistory(x.recordId,x.part));hist.disabled=submitting;actions.append(hist);card.append(actions);
   if(!isArchived(x)){
-   const d=el('details'),s=el('summary','Más opciones');d.append(s);
+   const d=el('details'),s=el('summary','Más opciones');d.dataset.disclosure='actions:'+x.recordId;d.open=expanded.has(d.dataset.disclosure);d.append(s);
    const sub=el('div',null,'imc-actions imc-more');
    addAction(sub,'Retirar piezas',()=>openForm('withdraw',x),c);
    addAction(sub,'Transferir',()=>openForm('transfer',x),c);
    addAction(sub,'Ajustar conteo',()=>openForm('adjust',x),c);
    addAction(sub,'Corregir datos',()=>openForm('edit',x),c);
    const a=addAction(sub,'Archivar ubicación',()=>openForm('archive',x),c);a.disabled=a.disabled||Number(x.quantity)!==0;
+   window.__itechModuleUI?.cleanupControl?.(sub,'inventory',x,$('imc-info'));
    d.append(sub);
    if(Number(x.quantity)!==0)d.append(el('p','Para archivar, la ubicación debe tener saldo cero.','imc-muted'));
    card.append(d);
   }
   const legacy=(Array.isArray(x.history)?x.history:[]).filter(y=>!y.operationId);
   if(legacy.length){
-   const d=el('details'),s=el('summary','Historial anterior ('+legacy.length+')');d.append(s);
+   const d=el('details'),s=el('summary','Historial anterior ('+legacy.length+')');d.dataset.disclosure='history:'+x.recordId;d.open=expanded.has(d.dataset.disclosure);d.append(s);
    for(const y of [...legacy].reverse())d.append(el('p',[y.changedAt&&new Date(y.changedAt).toLocaleString('es-PR'),y.reason,y.previous?.quantity!=null?'Saldo anterior: '+y.previous.quantity:''].filter(Boolean).join(' · '),'imc-muted'));
    card.append(d);
   }
@@ -93,7 +99,7 @@ async function openForm(action,stock=null,original=null){
  const form=el('form'),summary=el('div',null,'imc-preview');let category=null,description=null,qty=null,location=null,locker=null,drawer=null,destination=null,part=null,reason=null,ref=null,toggleLocation=null;
  const needsQty=['receive','withdraw','transfer','adjust','new'].includes(action);
  if(action==='new'||action==='edit'){
-  part=field('part','Número de parte','text',stock?.part||'',true,{maxlength:80});form.append(part.wrap);category=selectField('categoryId','Categoría de pieza',[['','Sin asignar / conservar categoría anterior'],...categoryRows.filter(x=>!x.archived||x.id===stock?.categoryId).map(x=>[x.id,(categoryRows.find(p=>p.id===x.parent_id)?.name?categoryRows.find(p=>p.id===x.parent_id).name+' / ':'')+x.name])],stock?.categoryId||'',false);description=field('description','Descripción de la pieza','text',stock?.description||'',false,{maxlength:200});form.append(category.wrap,description.wrap);
+  part=field('part',window.itechRecordFields.label('part'),'text',stock?.part||'',true,{maxlength:80});form.append(part.wrap);category=selectField('categoryId','Categoría de pieza',[['','Sin asignar / conservar categoría anterior'],...categoryRows.filter(x=>!x.archived||x.id===stock?.categoryId).map(x=>[x.id,(categoryRows.find(p=>p.id===x.parent_id)?.name?categoryRows.find(p=>p.id===x.parent_id).name+' / ':'')+x.name])],stock?.categoryId||'',false);description=field('description','Descripción de la pieza','text',stock?.description||'',false,{maxlength:200});form.append(category.wrap,description.wrap);
   location=field('location','Ubicación del SP (existente o nueva)','text',stock?.location||'',true,{maxlength:120,list:'imc-location-options'});const dl=el('datalist');dl.id='imc-location-options';for(const v of new Set(['Storage · Módulo 1','Storage · Módulo 2','Piso de producción · Locker',...c.inventory.map(x=>x.location).filter(Boolean)])){const o=el('option');o.value=v;dl.append(o)}location.wrap.append(dl);
   locker=selectField('locker','Locker',[['','Seleccionar locker'],['Labelling','Labelling'],['PKG Single Swab','PKG Single Swab']],stock?.locker||'');
   drawer=field('drawer','Número de gaveta','text',stock?.locationDetail||'',true,{maxlength:40});

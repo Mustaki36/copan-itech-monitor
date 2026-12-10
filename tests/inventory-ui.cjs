@@ -5,6 +5,7 @@ class Node {
  after(n){this.afterNode=n} before(n){this.beforeNode=n}
  replaceChildren(...nodes){this.children=nodes;this.options=nodes.filter(n=>n.tag==='option');this.value=this.options[0]?.value||''}
  add(n){this.options.push(n);if(this.options.length===1)this.value=n.value}
+ querySelectorAll(){return []}
  setAttribute(k,v){this[k]=v} closest(){return this} scrollIntoView(){} focus(){}
 }
 const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id)};
