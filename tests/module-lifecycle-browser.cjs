@@ -39,7 +39,9 @@ export function createClient() {
 }`;
 
 async function attachFixture(page, fixture) {
+  const account = fixture.owner || owner;
   await page.exposeFunction('qaReadTable', table => {
+    if (fixture.readTable) return fixture.readTable(table);
     if (table === 'itech_workspace') {
       return {data: {dataset: fixture.workspace, revision: fixture.revision}};
     }
@@ -50,6 +52,7 @@ async function attachFixture(page, fixture) {
     throw Error('Unexpected table ' + table);
   });
   await page.exposeFunction('qaSaveWorkspace', update => {
+    if (fixture.saveWorkspace) return fixture.saveWorkspace(update);
     assert.equal(update.revision, fixture.revision + 1);
     fixture.workspace = update.dataset;
     fixture.revision = update.revision;
@@ -60,7 +63,7 @@ async function attachFixture(page, fixture) {
     const url = new URL(route.request().url());
     if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.endsWith('/+esm') &&
         url.pathname.includes('@supabase/supabase-js@')) {
-      return route.fulfill({body: sdk, contentType: 'text/javascript', headers: {'Access-Control-Allow-Origin': '*'}});
+      return route.fulfill({body: sdk.replace(owner,account), contentType: 'text/javascript', headers: {'Access-Control-Allow-Origin': '*'}});
     }
     if (url.origin !== origin) return route.abort();
     const file = path.resolve(root, '.' + (url.pathname === '/' ? '/index.html' : url.pathname));
@@ -90,6 +93,7 @@ function createFixture() {
     canManage: true, revision: 1, calls: [], testRecords: [{kind:'inventory',recordId:stockId}],
     cycles: [{cycleId: historicalId, moduleId: null, serial: null, part, printer, risAtEvent: ris, installedAt: null, endedAt: null, status: 'unverified', cancellation: null}],
     rpc(name, params) {
+      if (name === 'itech_catalog_state') return {data:{revision:this.revision,canManage:this.canManage,canAssign:true,ris:[],printers:this.workspace.printer,assignments:[]}};
       if (name === 'itech_module_state') return {data: {revision: this.revision, canManage: this.canManage, cycles: this.cycles, testRecords: this.canManage?this.testRecords:[]}};
       if (name === 'itech_retire_test_record') {
         assert(this.canManage);
@@ -285,13 +289,15 @@ async function exercise(page, fixture) {
   assert.equal(fixture.workspace.inventory[0].quantity, 8);
   assert.equal(fixture.workspace.replacement.length, 2);
 
-  await openPanel(page, 'printer');
+  await openPanel(page, 'catalog');
+  await page.locator('#catalog-archived').check();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', {name:'Archivar equipo',exact:true}).click();
   await page.getByRole('button', {name:'Reactivar equipo',exact:true}).waitFor();
   assert.equal(fixture.workspace.printer[0].archived,true);
   await page.reload();
-  await openPanel(page, 'printer');
+  await openPanel(page, 'catalog');
+  await page.locator('#catalog-archived').check();
   const reactivate=page.getByRole('button', {name:'Reactivar equipo',exact:true});
   await reactivate.waitFor();
   for (const section of ['inspection','replacement']) {
@@ -328,11 +334,12 @@ async function exercise(page, fixture) {
   await page.locator('#module-status').getByText(/supervisor/).waitFor();
   assert(await replace.getByRole('button', {name: /Guardar Reemplazo/i}).isDisabled());
   assert(await list.getByText(new RegExp(serial)).isVisible());
-  assert.equal(await page.locator('#editable-printer button').filter({hasText:'Archivar equipo'}).count(),0);
+  assert.equal(await page.locator('#catalog-list button').filter({hasText:'Archivar equipo'}).count(),0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
 }
 
-(async () => {
+module.exports = {attachFixture, openPanel};
+if (require.main === module) (async () => {
   const browser = await chromium.launch({executablePath: process.env.QA_CHROMIUM_PATH});
   try {
     const page = await browser.newPage({viewport: {width: 390, height: 844}, serviceWorkers: 'block'});

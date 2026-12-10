@@ -24,19 +24,23 @@ jobs:
           python - <<'PY'
           import openpyxl
           w = openpyxl.load_workbook('qa-independent.xlsx')
-          assert w.sheetnames == ['Equipos','Inspecciones','Inventario','Reemplazos','Movimientos']
+          assert w.sheetnames == ['Equipos','Inspecciones','Inventario','Reemplazos','Asignaciones PR','Traslados PR','Movimientos']
           s = w['Inventario']
           assert s['A6'].value == 'QA-XLSX-001'
           assert s['D6'].value == 3 and s['D6'].data_type == 'n'
           assert s['C6'].value == '=1+1' and s['C6'].data_type == 's'
           assert s.freeze_panes == 'A6'
-          print('PASS independent openpyxl XLSX reader')
+          assert w['Asignaciones PR'].max_row == 7 and w['Traslados PR'].max_row == 6
+          assert [c.value for c in w['Traslados PR'][6]][:4] == ['PR-300','00000000-0000-4000-8000-000000000300','128','129']
+          row = dict(zip([c.value for c in w['Inspecciones'][5]],[c.value for c in w['Inspecciones'][6]]))
+          assert row['RIS actual'] == '129' and row['RIS de la intervención'] == '128'
+          print('PASS independent openpyxl XLSX reader, seven sheets and historical/current RIS')
           PY
       - run: python -m pip install --quiet cairosvg opencv-python-headless
       - run: node tests/export-qr.cjs | python tests/decode-qr.py
   database:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
     services:
       postgres:
         image: postgres:16
@@ -84,9 +88,36 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/printer-archive-db.sql
           bash tests/printer-archive-concurrency.sh
           psql -X -v ON_ERROR_STOP=1 -f db/test-record-cleanup.sql -f tests/test-record-cleanup-db.sql
+          psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-pm-fixture.sql
+          bash tests/ris-pr-release-recovery.sh
+          node tests/ris-pr-catalog-db.cjs
+          psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-event-history.sql
+          psql -Xq -v ON_ERROR_STOP=1 -f tests/ris-pr-pm-db.sql
           # Use the backup and restore utilities shipped with the tested PostgreSQL server.
           docker exec -i -e PGHOST=127.0.0.1 -e PGUSER -e PGDATABASE -e PGPASSWORD \
             "${{ job.services.postgres.id }}" bash -s < tests/module-release-rehearsal.sh
+
+      - name: Catalog browser acceptance against isolated PostgreSQL
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: module_release_qa
+          PGPASSWORD: local-test-only
+        run: |
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+          sudo apt-get update && sudo apt-get install -y poppler-utils
+          node tests/ris-pr-catalog-browser.cjs
+          pdftotext -layout qa-catalog-transfers.pdf qa-catalog-transfers.txt
+          grep -F PR-301 qa-catalog-transfers.txt
+          grep -F '131' qa-catalog-transfers.txt
+          grep -F '132' qa-catalog-transfers.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-catalog-report
+          path: qa-catalog-transfers.*
+          retention-days: 3
 
   browser:
     runs-on: ubuntu-24.04
@@ -104,9 +135,27 @@ jobs:
           pdftotext qa-report.pdf qa-report.txt
           cat qa-report.txt
           grep -F QA-PDF-001 qa-report.txt
+          pdftotext -layout qa-pm-execution.pdf qa-pm-execution.txt
+          grep -F QA-MANTENIMIENTO-PM qa-pm-execution.txt
+          grep -F 'RIS planificado: 127' qa-pm-execution.txt
+          grep -F 'RIS de la intervención: 128' qa-pm-execution.txt
+          grep -F 'RIS actual: 129' qa-pm-execution.txt
+          python -m pip install --quiet openpyxl
+          python - <<'PYX'
+          from openpyxl import load_workbook
+          sheet = load_workbook('qa-pm-execution.xlsx', read_only=True)['Ejecución PM']
+          rows = list(sheet.values)
+          header = next(row for row in rows if 'RIS planificado' in row)
+          entry = next(row for row in rows if 'QA-MANTENIMIENTO-PM' in row)
+          values = dict(zip(header, entry))
+          assert [str(values[key]) for key in ('RIS planificado', 'RIS de la intervención', 'RIS actual')] == ['127', '128', '129']
+          print('PASS PM PDF text and independently read PM XLSX locations')
+          PYX
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: synthetic-pdf-evidence
-          path: qa-report.*
+          path: |
+            qa-report.*
+            qa-pm-execution.*
           retention-days: 3

@@ -1,13 +1,16 @@
-/* COPAN i-TECH MONITOR v0.5.3 | confirmed-revision reporting */
+/* COPAN i-TECH MONITOR v0.02.3-dev | confirmed-revision reporting */
 (function(){
 'use strict';
 const fields = typeof module === 'object' && module.exports ? require('./record-fields.js') : window.itechRecordFields;
 const columns = keys => keys.split(' ').map(key => [key, fields.label(key)]);
 const schema={
- printer:{title:'Equipos Registrados',sheet:'Equipos',cols:columns('machine ris model serial date recordId updatedAt printerStatus')},
- inspection:{title:'Inspecciones y Estado de Módulos',sheet:'Inspecciones',cols:columns('equipment risAtEvent remaining state tech notes date recordId moduleId moduleCycleId moduleSerial updatedAt')},
+ printer:{title:'Equipos Registrados',sheet:'Equipos',cols:columns('machine currentRis model serial date printerId updatedAt printerStatus')},
+ inspection:{title:'Inspecciones y Estado de Módulos',sheet:'Inspecciones',cols:columns('equipment risAtEvent remaining state tech notes date recordId moduleId moduleCycleId moduleSerial updatedAt currentRis printerId')},
  inventory:{title:'Inventario de Piezas y Repuestos',sheet:'Inventario',cols:columns('part category description quantity location locker locationDetail date updatedAt stockStatus recordId')},
- replacement:{title:'Reemplazos e Instalaciones',sheet:'Reemplazos',cols:columns('equipment risAtEvent old new stockPart stockSource tech installedOn date inventoryOperationId recordId moduleId moduleSerial cycleStatus cycleEndedAt cancelKind cancelReason cancelReference cancelledAt installedAt updatedAt')},
+ replacement:{title:'Reemplazos e Instalaciones',sheet:'Reemplazos',cols:columns('equipment risAtEvent old new stockPart stockSource tech installedOn date inventoryOperationId recordId moduleId moduleSerial cycleStatus cycleEndedAt cancelKind cancelReason cancelReference cancelledAt installedAt updatedAt currentRis printerId')},
+ pmExecution:{title:'Ejecución de mantenimiento preventivo',sheet:'Ejecución PM',cols:columns('occurred_at orderId plan pmAction machine printerId plannedRis risAtEvent currentRis pmTask pmResult pmActor pmEvidence')},
+ assignments:{title:'Historial de asignaciones de PR',sheet:'Asignaciones PR',cols:columns('machine printerId assignedRis startedAt endedAt observedAt assignmentStatus assignmentOrigin actor')},
+ printerTransfers:{title:'Traslados de printers',sheet:'Traslados PR',cols:columns('machine printerId fromRis assignedRis startedAt actor operation_id')},
  movements:{title:'Historial de Movimientos',sheet:'Movimientos',cols:columns('occurred_at kind part location locker drawer before_qty delta after_qty actor_name reason reference revision operation_id reverse_of')}
 };
 function categoryMatch(id,target,rows){const seen=new Set();while(id&&!seen.has(id)){if(id===target)return true;seen.add(id);id=rows.find(x=>x.id===id)?.parent_id}return false}
@@ -16,37 +19,70 @@ const movementSelections={movements:['Historial consolidado','Movimientos',null]
 const movementKinds={opening:'Saldo de apertura',receive:'Recepción',withdraw:'Retiro',transfer:'Transferencia',adjust:'Ajuste físico',new:'Nueva ubicación',edit:'Corrección de datos',archive:'Archivado',reactivate:'Reactivado',reverse:'Reversión',replacement:'Retiro por reemplazo'};
 const numeric=new Set(['remaining','quantity','before_qty','delta','after_qty','revision']);
 const value=(x,k)=>{
+ if(k==='pmAction')return {start:'Inicio',inspect:'Inspección',review:'Envío a revisión',close:'Cierre'}[x[k]]||x[k];
  if(k==='printerStatus')return String(x.archived)==='true'?'Archivado':'Activo';
  if(k==='stockStatus')return String(x.archived)==='true'?'ARCHIVADA':'ACTIVA';
  if(k==='kind')return movementKinds[x[k]]||String(x[k]||'—');
  if(k==='state'){const n=Number(x.remaining);return x.remaining==null||x.remaining===''||!Number.isFinite(n)?'SIN LECTURA':n<=15?'CRÍTICO':n<=30?'PREVENTIVO':'NORMAL'}
  if(k==='stockSource'&&x[k]){try{const a=JSON.parse(x[k]);if(Array.isArray(a))return a.filter(Boolean).join(' / ')}catch{}}
  if(numeric.has(k)&&x[k]!=null&&x[k]!==''&&Number.isFinite(Number(x[k])))return Number(x[k]);
- if(x[k]==null||x[k]==='')return '—';
- if(['date','updatedAt','occurred_at','installedAt','cycleEndedAt','cancelledAt'].includes(k)&&Number.isFinite(Date.parse(x[k])))return new Date(x[k]).toLocaleString('es-PR',{timeZone:'America/Puerto_Rico'});
+ if(x[k]==null||x[k]===''){
+  if(k==='risAtEvent'||k==='startedAt')return 'No registrado';
+  if(k==='currentRis')return x.printerId?'Sin asignar':'Sin verificar';
+  return '—';
+ }
+ if(['date','updatedAt','occurred_at','installedAt','cycleEndedAt','cancelledAt','startedAt','endedAt','observedAt'].includes(k)&&Number.isFinite(Date.parse(x[k])))return new Date(x[k]).toLocaleString('es-PR',{timeZone:'America/Puerto_Rico'});
  return String(x[k]);
 };
 function reportRows(ctx,kind){
+ const printers=ctx.catalog?.printers||ctx.dataset.printer;
+ if(kind==='pmExecution'){
+  if(!Array.isArray(ctx.pmExecution?.entries)||ctx.pmExecution.revision!==ctx.revision)throw Error('La revisión de mantenimiento cambió. Vuelve a crear el reporte.');
+  const byId=new Map(printers.map(p=>[p.recordId,p]));
+  const byCode=new Map(printers.map(p=>[p.machine.trim().toUpperCase(),p]));
+  return ctx.pmExecution.entries.map(event=>{
+   const current=event.printerId?byId.get(event.printerId):byCode.get(event.machine?.trim().toUpperCase());
+   return {...event,currentRis:current?current.ris||'Sin asignar':'Sin verificar'};
+  });
+ }
+ if(kind==='printer')return printers.map(p=>({...p,currentRis:p.ris,printerId:p.recordId}));
+ if(kind==='assignments'||kind==='printerTransfers'){
+  const intervals=ctx.catalog?.assignments;
+  if(!Array.isArray(intervals))throw Error('Historial de asignaciones sin confirmar');
+  return intervals.filter(a=>kind==='assignments'||(a.fromRis&&(a.source==='legacy_transfer'||a.source==='transfer'||a.operationId))).map(a=>({
+   machine:a.pr,printerId:a.printerId,fromRis:a.fromRis,assignedRis:a.ris,startedAt:a.startedAt,endedAt:a.endedAt,
+   observedAt:a.observedAt,assignmentStatus:a.endedAt?'Finalizada':'Vigente',actor:a.actor,
+   assignmentOrigin:a.source==='legacy_transfer'?'Traslado documentado antes de migrar':a.operationId?(a.fromRis?'Traslado':'Asignación inicial'):'Asignación observada al migrar',
+   operation_id:a.operationId
+  }));
+ }
  if(kind!=='inspection'&&kind!=='replacement')return ctx.dataset[kind];
+ const byPr=new Map(printers.map(p=>[p.machine,p]));
+ function identity(row){
+  const printer=byPr.get(row.equipment);
+  return {...row,printerId:printer?.recordId,currentRis:printer?.ris};
+ }
  const labels={installed:'Instalado',ended:'Finalizado',voided:'Anulado',unverified:'Identidad sin verificar'};
  const types={documentary:'Documental',physical_return:'Devolución física'};
  const cycles=new Map((ctx.moduleState?.cycles||[]).map(cycle=>[cycle.cycleId,cycle]));
  if(kind==='inspection')return ctx.dataset.inspection.map(row=>{
   const cycle=cycles.get(row.moduleCycleId);
-  return {...row,moduleSerial:cycle&&cycle.moduleId===row.moduleId?cycle.serial:null};
+  return {...identity(row),moduleSerial:cycle&&cycle.moduleId===row.moduleId?cycle.serial:null};
  });
  return ctx.dataset.replacement.map(row=>{
   const cycle=cycles.get(row.recordId);
-  if(!cycle)return {...row,cycleStatus:'Ciclo sin verificar'};
+  if(!cycle)return {...identity(row),cycleStatus:'Ciclo sin verificar'};
   const cancel=cycle.cancellation;
-  return {...row,moduleId:cycle.moduleId,moduleSerial:cycle.serial,cycleStatus:labels[cycle.status],
+  return {...identity(row),moduleId:cycle.moduleId,moduleSerial:cycle.serial,cycleStatus:labels[cycle.status],
    installedAt:cycle.installedAt,cycleEndedAt:cycle.endedAt,cancelKind:types[cancel?.kind],cancelReason:cancel?.reason,
    cancelReference:cancel?.reference,cancelledAt:cancel?.at};
  });
 }
 function buildReport(ctx,selection,at=new Date().toISOString()){
  if(!ctx||!ctx.dataset||!Number.isFinite(Number(ctx.revision)))throw Error('Sin revisión confirmada');
- const selected=selection==='all'?categoryNames:[selection];
+ if(ctx.catalog && (ctx.catalog.revision==null||Number(ctx.catalog.revision)!==Number(ctx.revision)))throw Error('Las revisiones de catálogo y registros son diferentes. Vuelve a crear el reporte.');
+ const catalogSections=['assignments','printerTransfers'];
+ const selected=selection==='all'?[...categoryNames,...(ctx.catalog?catalogSections:[])]:[selection];
  let sections,title;
  if(Object.hasOwn(movementSelections,selection)){
   if(!Array.isArray(ctx.movements))throw Error('Historial de movimientos no confirmado');
@@ -54,7 +90,7 @@ function buildReport(ctx,selection,at=new Date().toISOString()){
   const records=ctx.movements.filter(x=>Number(x.revision)<=Number(ctx.revision)&&(!types||types.includes(x.kind)));
   title=heading;sections=[{key:'movements',title:heading,sheet,headers:cols.map(c=>c[1]),rows:records.map(x=>cols.map(c=>value(x,c[0])))}];
  }else{
-  if(selected.some(k=>!categoryNames.includes(k)||!Array.isArray(ctx.dataset[k])))throw Error('Tipo de reporte inválido');
+  if(selected.some(k=>k!=='pmExecution'&&!catalogSections.includes(k)&&(!categoryNames.includes(k)||!Array.isArray(ctx.dataset[k]))))throw Error('Tipo de reporte inválido');
   title=selection==='all'?'Reporte Maestro':schema[selection].title;
   sections=selected.map(k=>({key:k,title:schema[k].title,sheet:schema[k].sheet,headers:schema[k].cols.map(c=>c[1]),rows:reportRows(ctx,k).map(r=>schema[k].cols.map(c=>value(r,c[0])))}));
   if(selection==='all'&&Array.isArray(ctx.movements)){const m=buildReport(ctx,'movements',at);sections.push(...m.sections)}
@@ -128,6 +164,15 @@ $('create-report').onclick=async()=>{
  btn.disabled=true;status.textContent='Consultando revisión confirmada…';
  try{
   const ctx=context();if(!ctx)throw Error('Inicia sesión y espera la confirmación de los cambios antes de generar el reporte.');
+  if(selection==='pmExecution'){
+   ctx.pmExecution=await window.__itechPMReports.execution();
+   if(ticket!==reportTicket||context()?.owner!==ctx.owner)return;
+  }
+  if(['all','assignments','printerTransfers'].includes(selection)){
+   ctx.catalog=await window.__itechCatalogAPI.state();
+   if(ticket!==reportTicket||context()?.owner!==ctx.owner)return;
+   if(!Array.isArray(ctx.catalog?.assignments)||!Array.isArray(ctx.catalog?.printers))throw Error('Catálogo de equipos sin confirmar.');
+  }
   const needsCycles=(['all','replacement'].includes(selection)&&ctx.dataset.replacement.length>0)
     ||(['all','inspection'].includes(selection)&&ctx.dataset.inspection.some(row=>row.moduleCycleId));
   if(needsCycles){

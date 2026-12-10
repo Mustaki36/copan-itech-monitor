@@ -57,3 +57,54 @@ for(const selection of ['all','replacement']){
  assert.equal(cell('Referencia de anulación'),'QA-RET');
 }
 console.log('PASS serialized module and cancellation disposition in master and replacement reports.');
+
+// PR-300 has one permanent identity and two distinct locations over time.
+const printerId='00000000-0000-4000-8000-000000000300';
+const current={machine:'PR-300',recordId:printerId,ris:'129'};
+const baseline={printerId,pr:'PR-300',ris:'128',startedAt:null,observedAt:'2026-12-01T11:00:00Z',endedAt:'2026-12-02T11:00:00Z'};
+const transfer={printerId,pr:'PR-300',ris:'129',fromRis:'128',startedAt:baseline.endedAt,actor:'QA',operationId:'transfer-1'};
+const historical={equipment:current.machine,risAtEvent:'128'};
+const archiveContext={revision:8,preparedBy:'QA',catalog:{revision:8,printers:[current],assignments:[baseline,transfer]},
+ dataset:{printer:[current],inventory:[],inspection:[historical,{equipment:'PR-300'}],replacement:[historical]}};
+const archive=buildReport(archiveContext,'all');
+const section=key=>archive.sections.find(s=>s.key===key);
+function reportCell(section,index,label){assert.ok(section.headers.includes(label),label);return section.rows[index][section.headers.indexOf(label)]}
+for(const key of ['printer','inspection','replacement']){
+ assert.equal(reportCell(section(key),0,'RIS actual'),'129');
+ assert.equal(reportCell(section(key),0,'Identidad permanente del PR'),printerId);
+}
+assert.equal(section('printer').rows.length,1);
+for(const key of ['inspection','replacement'])assert.equal(reportCell(section(key),0,'RIS de la intervención'),'128');
+assert.equal(reportCell(section('inspection'),1,'RIS de la intervención'),'No registrado');
+assert.equal(section('assignments').rows.length,2);
+assert.equal(reportCell(section('assignments'),0,'Fecha y hora de instalación (AST)'),'No registrado');
+assert.equal(section('printerTransfers').rows.length,1);
+assert.equal(reportCell(section('printerTransfers'),0,'RIS de origen'),'128');
+assert.equal(reportCell(section('printerTransfers'),0,'RIS asignado'),'129');
+assert.throws(()=>buildReport({...archiveContext,revision:9},'printerTransfers'),/revisiones/);
+assert.throws(()=>buildReport({...archiveContext,catalog:undefined},'assignments'),/sin confirmar/);
+console.log('PASS historical/current RIS, permanent PR, unknown legacy data, assignment and transfer reports, revision mismatch');
+const imported={...transfer,source:'legacy_transfer',operationId:null,actor:null};
+const legacyTransfer=buildReport({...archiveContext,catalog:{...archiveContext.catalog,assignments:[baseline,imported]}},'printerTransfers').sections[0];
+assert.equal(legacyTransfer.rows.length,1);
+assert.equal(reportCell(legacyTransfer,0,'RIS de origen'),'128');
+assert.equal(reportCell(legacyTransfer,0,'Identificador de movimiento'),'—');
+assert.equal(reportCell(legacyTransfer,0,'Usuario que registró la asignación'),'—');
+console.log('PASS documented legacy transfers retain unknown operation ID and actor');
+
+// The PM report requires its own authorized snapshot. The master report stays available without it.
+const pmContext={...archiveContext,pmExecution:{revision:8,entries:[
+ {machine:'PR-300',printerId,plannedRis:'127',risAtEvent:'128',pmAction:'inspect',pmResult:'FAIL'},
+ {machine:'PR-300',printerId:null,plannedRis:'127',risAtEvent:null,pmAction:'start'}
+]}};
+const pmSection=buildReport(pmContext,'pmExecution').sections[0];
+assert.equal(reportCell(pmSection,0,'RIS planificado'),'127');
+assert.equal(reportCell(pmSection,0,'RIS de la intervención'),'128');
+assert.equal(reportCell(pmSection,0,'RIS actual'),'129');
+assert.equal(reportCell(pmSection,0,'Identidad permanente del PR'),printerId);
+assert.equal(reportCell(pmSection,1,'RIS de la intervención'),'No registrado');
+assert.equal(reportCell(pmSection,1,'Identidad permanente del PR'),'—');
+assert.equal(reportCell(pmSection,1,'RIS actual'),'129');
+assert.throws(()=>buildReport(archiveContext,'pmExecution'),/revisión/);
+assert(!buildReport(archiveContext,'all').sections.some(s=>s.key==='pmExecution'));
+console.log('PASS dedicated PM report distinguishes plan, intervention and current RIS; previous events and permission separation');
